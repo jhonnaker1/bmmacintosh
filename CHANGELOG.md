@@ -3,8 +3,7 @@
 ## 0.4.0 – 2026-12-22
 
 From BMAtariST, BMNeXT, BMDOS and BMAmiga, and newer Basilisk II and
-SheepShaver. The three Macs run on a Pi 5; screen captures were tried in
-the PC simulator only.
+SheepShaver. Tested on a Pi 5 with all three Macs.
 
 - Basilisk II and SheepShaver updated to kanjitalk755's macemu of
   2026-12-20 (`98321066`). The Mac II has another 68k core: upstream
