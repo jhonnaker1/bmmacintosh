@@ -184,7 +184,7 @@ private:
   // core 1 copies the lines changed to STAGE, which core 3 draws from, and
   // counts the frame POSTED; core 3 counts it DRAWN once it no longer
   // reads STAGE, and SHOWN after the vertical blank. Each of the driver's
-  // two buffers keeps the lines changed since it was last drawn (by the
+  // buffers (three, or two) keeps the lines changed since it was last drawn (by the
   // buffer's address; all of them when it is new).
   volatile bool m_bPresenter;
   volatile unsigned m_nPosted, m_nDrawn, m_nShown;
@@ -195,7 +195,9 @@ private:
   struct Dirty {
     uint32_t *buffer;
     int first, last;
-  } m_Dirty[2];
+  };
+  enum { DirtyBuffers = kms::Display::MaxBuffers };
+  Dirty m_Dirty[DirtyBuffers];
   void MarkDirty(int first, int last);
 
   static Pi4Video *s_pThis;

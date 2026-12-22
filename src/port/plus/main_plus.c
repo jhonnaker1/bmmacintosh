@@ -34,6 +34,8 @@
 
 #include "umac.h"
 #include "rom.h"
+#include "m68k.h"
+#include "scc.h"
 
 #include "../../host.h"
 #include "../bmmac.h"
@@ -204,6 +206,10 @@ static int open_disk(disc_descr_t *d)
 	close_disk();
 	if (path[0] == '\0')
 		return FALSE;
+	if (bmmac_image_too_big(path)) {
+		printf("BMMacintosh: the disk image %s is over 4 GB, too big\n", path);
+		return FALSE;
+	}
 	disk_read_only = FALSE;
 	disk = fopen(path, "r+b");
 	if (disk == NULL) {
@@ -288,6 +294,8 @@ static int key_head, key_tail;
 static uint8_t key_down[128];
 static int caps_locked;
 static int mouse_button;
+/* Movement the Mac has yet to be given (see plus_execute()). */
+static int mouse_x, mouse_y;
 /* A keypad code waiting for the Mac's Instant, and an Instant to answer. */
 static int instant_byte = -1;
 static int instant_asked;
@@ -377,6 +385,7 @@ void emu_release_keys(void)
 		if (key_down[code] && code != MAC_CAPS_LOCK)
 			emu_key(code, FALSE);
 	mouse_button = 0;
+	mouse_x = mouse_y = 0;
 	umac_mouse(0, 0, 0);
 }
 
@@ -418,7 +427,91 @@ static void answer_instant(void)
 	instant_byte = -1;
 }
 
-/* Port B: umac's mouse lines, the sound's switch (bit 7, set: off) and
+/* The Mac Plus's mouse: each step across or down changes one of two lines
+   to the SCC, which interrupts the Mac, and the Mac reads the direction
+   from the VIA's port B. umac gives one step per umac_loop(), 200 a
+   second: the pointer trailed the mouse, and lost what was over 30 steps
+   behind. So BMMacintosh does the steps: while there is movement, the
+   68000 runs in short slices with a step before each. The Mac draws the
+   pointer in its vertical blanking interrupt, so that waits (5 ms at most)
+   for the frame's movement: the pointer moves evenly, and at once. */
+#define MOUSE_SLICE 800       /* cycles: 0.1 ms, 150 steps in 15 ms */
+#define MOUSE_PENDING 150     /* no more than a frame can take */
+#define VBLANK_WAIT 40000     /* cycles: 5 ms */
+
+static void (*umac_scc_irq)(int status);
+static int scc_irq;
+static int vblank_due;        /* the vertical blanking interrupt is */
+static uint8_t mouse_lines;   /* port B's bits 4 (across) and 5 (down) */
+
+static void plus_scc_irq(int status)
+{
+	scc_irq = status;
+	umac_scc_irq(status);
+}
+
+/* umac's main.c calls this for scc_init() (umac.mk renames it). */
+void plus_scc_init(struct scc_cb *cb)
+{
+	struct scc_cb mine = *cb;
+	umac_scc_irq = cb->irq_set;
+	mine.irq_set = plus_scc_irq;
+	scc_irq = 0;
+	vblank_due = FALSE;
+	scc_init(&mine);
+}
+
+/* One step across and one down, if there are any and the Mac has taken
+   the last one: its interrupt (level 2) not only acknowledged but over, as
+   the Mac reads the direction after it acknowledges. */
+static void mouse_step(void)
+{
+	static int across, down;
+	if (scc_irq || (mouse_x == 0 && mouse_y == 0)
+	    || ((m68k_get_reg(NULL, M68K_REG_SR) >> 8) & 7) >= 2)
+		return;
+	if (mouse_x != 0) {
+		across = !across;
+		mouse_lines = (uint8_t) ((mouse_lines & ~0x10)
+		                         | ((mouse_x < 0) == across ? 0x10 : 0));
+		mouse_x += mouse_x > 0 ? -1 : 1;
+	}
+	if (mouse_y != 0) {
+		down = !down;
+		mouse_lines = (uint8_t) ((mouse_lines & ~0x20)
+		                         | ((mouse_y < 0) == down ? 0x20 : 0));
+		mouse_y += mouse_y > 0 ? -1 : 1;
+	}
+	scc_set_dcd(across, down);
+}
+
+/* umac's main.c calls this for m68k_execute() (umac.mk renames it). */
+int plus_execute(int cycles)
+{
+	int done = 0;
+	for (;;) {
+		int moving = mouse_x != 0 || mouse_y != 0, slice = cycles - done;
+		if (vblank_due && (!moving || done >= VBLANK_WAIT || slice <= 0)) {
+			vblank_due = FALSE;
+			umac_vsync_event();
+		}
+		if (!moving || slice <= 0)
+			break;
+		mouse_step();
+		done += m68k_execute(slice < MOUSE_SLICE ? slice : MOUSE_SLICE);
+	}
+	if (done < cycles)
+		done += m68k_execute(cycles - done);
+	return done;
+}
+
+static int pending(int steps)
+{
+	return steps > MOUSE_PENDING ? MOUSE_PENDING
+	       : steps < -MOUSE_PENDING ? -MOUSE_PENDING : steps;
+}
+
+/* Port B: the mouse's lines (above; umac's button), the sound's switch (bit 7, set: off) and
    the clock chip's (rtc_plus.c), which umac leaves alone. Port A: the
    sound's volume (bits 0-2) and buffer (bit 3, set: the main one), which
    umac leaves alone too. */
@@ -445,7 +538,7 @@ static void plus_ra_change(uint8_t val)
 static uint8_t plus_rb_in(void)
 {
 	uint8_t v = umac_rb_in != NULL ? umac_rb_in() : 0;
-	return (uint8_t) ((v & ~1) | (plus_rtc_data() & 1));
+	return (uint8_t) ((v & ~0x31) | mouse_lines | (plus_rtc_data() & 1));
 }
 
 /* umac's main.c calls this for via_init() (umac.mk renames it): the
@@ -472,8 +565,10 @@ void plus_via_init(struct via_cb *cb)
 void emu_mouse(int dx, int dy, int buttons)
 {
 	mouse_button = buttons & 1;
-	/* umac's Y goes up. */
-	umac_mouse(dx, -dy, mouse_button);
+	/* umac's Y goes up. The button alone is umac's. */
+	mouse_x = pending(mouse_x + dx);
+	mouse_y = pending(mouse_y - dy);
+	umac_mouse(0, 0, mouse_button);
 }
 
 /* ---- Screen and sound ------------------------------------------------------------ */
@@ -511,6 +606,18 @@ int emu_screen_copy(uint16_t *fb, int pitch_px, int force)
 		copied = TRUE;
 	}
 	return copied;
+}
+
+int emu_screen_read(uint32_t *pixels)
+{
+	const uint8_t *screen;
+	int i;
+	if (ram == NULL)
+		return FALSE;
+	screen = ram + umac_get_fb_offset();
+	for (i = 0; i < SCREEN_W * SCREEN_H; i++)
+		pixels[i] = (screen[i >> 3] & (0x80 >> (i & 7))) ? 0x000000 : 0xffffff;
+	return TRUE;
 }
 
 /* The Plus's sound buffers: 370 words below the top of RAM (the main
@@ -691,7 +798,7 @@ void emu_main(void)
 				}
 				emulated += 5000.0;
 			}
-			umac_vsync_event();
+			vblank_due = TRUE;    /* plus_execute() */
 			if (++frames % 60 == 0)
 				umac_1hz_event();
 			feed_key();

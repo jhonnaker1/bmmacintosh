@@ -88,6 +88,7 @@ Not supported:
 | `roms/`          | Your Mac ROMs (see ROMs)                                    |
 | `disks/`         | For your disk images (any folder works)                     |
 | `shared/`        | A folder the Mac II and Power Mac see as a disk, *SD Card*  |
+| `screencaptures/` | Screen captures (made with the first one)                  |
 | `firmware/`      | Wi-Fi firmware                                              |
 
 The Macs read and write their disk images in place, and BMMacintosh pushes
@@ -113,7 +114,7 @@ images. MAME's hard disks (CHD files) need making raw first: see
 [ROMS.txt](ROMS.txt).
 
 **Mac II and Power Mac.** *Hard Disks* in the menu adds hard disk images
-(raw, or with an Apple partition map, up to 4 GB; a SheepShaver `.dmg`
+(raw, or with an Apple partition map, up to 4 GB, on an exFAT stick too; a SheepShaver `.dmg`
 that is a raw disk works): the Mac starts from the first. They
 change when the Mac restarts (*Restart the Mac*). *Insert a Floppy Disk*
 puts a floppy image (400K, 800K, 1.4 MB, raw or DiskCopy 4.2) in one of
@@ -123,7 +124,7 @@ dragging them to the Trash). *Shared Folder* makes the card's `shared`
 folder a disk on the Mac's desktop, *SD Card*: files copied into it (from
 a PC, or the web UI) are the Mac's, and the other way round. The Mac's
 files keep their type and creator, and their resource forks, in `.finf`
-and `.rsrc` folders next to them; characters FAT can't have in a name are
+and `.rsrc` folders next to them, and their modification dates; characters FAT can't have in a name are
 written `%XX` on the card.
 
 **Mac Plus.** *Disk* in the menu chooses its disk (a floppy image, raw or
@@ -133,8 +134,8 @@ it. A DiskCopy image's checksum is kept right as the Mac writes to it. *No Disk*
 takes it out. When the Mac ejects its disk the drive stays empty until
 the Mac restarts.
 
-**USB sticks.** Disk images can be on a USB stick (FAT32 or FAT16), up to
-three at once. While a stick is plugged in, the menu's file browser has a
+**USB sticks.** Disk images can be on a USB stick (exFAT, FAT32 or FAT16), up to
+three at once. The SD card itself must be FAT32. While a stick is plugged in, the menu's file browser has a
 **[ Drives ]** entry, and `..` above a drive's top folder goes to it: a
 page with the SD card and each stick (*USB stick 1 (USB:)*, *2 (USB2:)*,
 *3 (USB3:)*). A disk on a stick is used from it, as from the card, so
@@ -191,6 +192,13 @@ where a Mac's are:
 
 Caps Lock locks, as the Mac's does. F12 is BMMacintosh's menu. The power
 key (a Pi 400's Fn+F10) shuts down.
+
+**Shift+F12** saves a screen capture: the Mac's screen, at its own size and
+in its own colours, as a PNG in the card's `screencaptures` folder, without
+the display's scaling and filters. The files are numbered and named after
+the machine (`000001-mac-ii.png`, `-mac-plus` or `-power-mac`), and are
+never overwritten. A message shows the file's name. The web UI can take
+them too, and shows them (see Networking and the web UI).
 
 The Mac Plus's keyboard is the Plus's: the main keys, the arrow keys and
 the keypad (its + * / = come with Shift, as on the Plus's own keyboard),
@@ -250,6 +258,9 @@ The web UI has:
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
+- **Screen Captures**: the pictures Shift+F12 and the Dashboard's **Take
+  Screen Capture** saved, as a list or a gallery: view, download or delete
+  them.
 - **Files**: browse the SD card and USB sticks (a button for each drive,
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete, and create folders. Clicking a disk

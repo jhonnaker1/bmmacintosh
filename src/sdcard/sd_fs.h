@@ -43,7 +43,7 @@ typedef struct {
 // outside ASCII).
 typedef struct {
   char name[SD_MAX_NAME_LEN + 1];
-  uint32_t size;
+  uint64_t size;  // exFAT's files can be 4 GB and more
   int is_dir;
   sd_time mtime;
 } sd_info;
@@ -62,8 +62,10 @@ sd_file *sd_open(const char *path, int mode);
 // Returns 0 on success. *got is 0 at end of file.
 int sd_read(sd_file *f, void *buf, unsigned len, unsigned *got);
 int sd_write(sd_file *f, const void *buf, unsigned len);
-int sd_seek(sd_file *f, uint32_t pos);
-uint32_t sd_size(sd_file *f);
+// The first seek in a big file opened with SD_READ or SD_UPDATE makes a map
+// of where it is on the card, so that seeks don't read the card.
+int sd_seek(sd_file *f, uint64_t pos);
+uint64_t sd_size(sd_file *f);
 // Pushes what has been written so far to the card.
 int sd_sync(sd_file *f);
 // Returns 0 when everything written reached the card.
@@ -100,7 +102,7 @@ int sd_path_space_kb(const char *path, uint32_t *total_kb, uint32_t *free_kb);
 // ---- Shorter forms (sd_fs_file.c) ----
 
 // Returns 0 if the path exists; size and is_dir are optional.
-int sd_stat(const char *path, uint32_t *size, int *is_dir);
+int sd_stat(const char *path, uint64_t *size, int *is_dir);
 
 // Like sd_list_info, with just the name.
 typedef int (*sd_dir_cb)(void *ctx, const char *name, int is_dir);

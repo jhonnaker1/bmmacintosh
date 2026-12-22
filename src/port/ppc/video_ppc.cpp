@@ -35,6 +35,7 @@
 #include "ppc.h"
 
 static uint16_t palette565[256];
+static uint32_t palette888[256];   /* for screen captures */
 /* The frame buffer as last converted, to find the lines that changed. */
 static uint8 *shadow;
 static bool repaint;
@@ -110,6 +111,8 @@ bool VideoInit(void)
 		return false;
 	memset(palette565, 0, sizeof palette565);
 	palette565[0] = 0xffff;
+	memset(palette888, 0, sizeof palette888);
+	palette888[0] = 0xffffff;
 	video_activated = true;
 	video_open = true;
 	switch_mode();
@@ -153,8 +156,10 @@ void video_set_palette(void)
 	case APPLE_4_BIT: n = 16; break;
 	default: break;
 	}
-	for (int i = 0; i < n; i++)
+	for (int i = 0; i < n; i++) {
 		palette565[i] = rgb565(mac_pal[i].red, mac_pal[i].green, mac_pal[i].blue);
+		palette888[i] = (uint32_t) mac_pal[i].red << 16 | mac_pal[i].green << 8 | mac_pal[i].blue;
+	}
 	repaint = true;
 }
 
@@ -242,6 +247,41 @@ static void convert_line(const uint8 *src, uint16_t *dst, uint32 width, int mode
 	}
 }
 
+/* The same, in all the colours (for screen captures). */
+static void read_line(const uint8 *src, uint32_t *dst, uint32 width, int mode)
+{
+	uint32 x;
+	switch (mode) {
+	case APPLE_1_BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 3] >> (7 - (x & 7))) & 1];
+		break;
+	case APPLE_2_BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 2] >> (6 - 2 * (x & 3))) & 3];
+		break;
+	case APPLE_4_BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 1] >> (4 - 4 * (x & 1))) & 15];
+		break;
+	case APPLE_8_BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[src[x]];
+		break;
+	case APPLE_16_BIT:
+		for (x = 0; x < width; x++) {
+			unsigned v = (unsigned) src[x * 2] << 8 | src[x * 2 + 1];
+			unsigned r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
+			dst[x] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+		}
+		break;
+	default:
+		for (x = 0; x < width; x++)
+			dst[x] = (uint32_t) src[x * 4 + 1] << 16 | src[x * 4 + 2] << 8 | src[x * 4 + 3];
+		break;
+	}
+}
+
 void emu_screen_view(int *w, int *h, double *aspect)
 {
 	if (!video_open) {
@@ -278,4 +318,15 @@ int emu_screen_copy(uint16_t *fb, int pitch_px, int force)
 	}
 	ppc_copy_time += host_time() - start;
 	return copied;
+}
+
+int emu_screen_read(uint32_t *pixels)
+{
+	if (!video_open)
+		return FALSE;
+	const VideoInfo &mode = VModes[cur_mode];
+	for (uint32 y = 0; y < mode.viYsize; y++)
+		read_line(ppc_frame_buffer + y * mode.viRowBytes, pixels + y * mode.viXsize, mode.viXsize,
+		          mode.viAppleMode);
+	return TRUE;
 }

@@ -14,7 +14,8 @@
  *
  * On the Pi the images are read and written with FatFs itself (sd_fs.h),
  * as newlib's lseek() takes an int, which would stop at 2 GB: FAT32 takes
- * files, and so images, up to 4 GB. The simulator uses the C library.
+ * files, and so images, up to 4 GB. exFAT (USB sticks) takes bigger ones,
+ * which are refused. The simulator uses the C library.
  *
  * From Basilisk II's Unix sys_unix.cpp.
  *
@@ -223,6 +224,10 @@ static bool open_image(bm_file *f, const char *name, bool read_only)
 	f->start_byte = 0;
 	if (name[0] == '\0')
 		return true;
+	if (bmmac_image_too_big(name)) {
+		printf("BMMacintosh: the disk image %s is over 4 GB, too big\n", name);
+		return false;
+	}
 	f->read_only = read_only || f->is_cdrom;
 	if (!image_open(f, name, f->read_only)) {
 		if (f->read_only || !image_open(f, name, true)) {

@@ -9,7 +9,8 @@ maintained Basilisk II and SheepShaver. BMMacintosh builds
 
 | File | What it has to do with Basilisk II |
 |---|---|
-| `src/port/ii/basilisk.mk` | The Basilisk II sources compiled, and their options, from `BasiliskII/src/Unix/Makefile.in` and `configure.ac` (the ARM choices: `uae_cpu_2021`, `UPDATE_UAE`) |
+| `src/port/ii/basilisk.mk` | The Basilisk II sources compiled, and their options, from `BasiliskII/src/Unix/Makefile.in` and `configure.ac`, but with the `ieee` FPU (upstream's choice for ARM, `mpfr`, needs the GMP and MPFR libraries) |
+| `src/patches/basilisk_cpu_patch.diff` | Fixes to its CPU core, applied while building to copies of `gencpu.c` and `fpu_ieee.cpp` (see [`src/patches/README.md`](../src/patches/README.md)); the submodule stays as it is |
 | `src/port/ii/sysdeps.h` | Basilisk II's system definitions, which its configure writes for Unix (`src/Unix/sysdeps.h`): direct addressing, no VOSF or JIT, the memory accessors that keep the Mac inside its memory |
 | `src/port/ii/main_ii.cpp` | Its `main_unix.cpp`: memory, the ROM, `InitAll()`, `Start680x0()`, and the frame loop in `cpu_do_check_ticks()` |
 | `src/port/ii/video_ii.cpp`, `audio_ii.cpp`, `sys_ii.cpp`, `timer_ii.cpp`, `prefs_ii.cpp` | The platform functions Basilisk II calls (its `video_*.cpp`, `audio_*.cpp`, `sys_unix.cpp`, `timer_unix.cpp`, `prefs_unix.cpp`, `xpram_unix.cpp`) |
@@ -32,6 +33,9 @@ maintained Basilisk II and SheepShaver. BMMacintosh builds
    functions in `include/*.h` with `src/port/ii/` (a missing one shows
    when the simulator links). Compare `Unix/extfs_unix.cpp` with
    `src/port/ii/extfs_ii.cpp`.
+   If `basilisk_cpu_patch.diff` no longer applies, see which of its fixes
+   upstream has: `tools/hostsim/cpu_test.cpp`, which `run_tests.sh` runs,
+   checks each of them.
 3. Build and test on the PC first: `tools/hostsim/run_tests.sh` with your
    ROMs and disks (see [SIMULATOR.md](SIMULATOR.md)), and try some
    programs in the live simulator (`tools/hostsim/live.sh ii`). Then build
@@ -74,7 +78,8 @@ and `tools/hostsim/Makefile`, and update the version in
 
 circle-stdlib is a submodule in `third_party/circle-stdlib`, pinned to the
 same revision BMC64 uses. `make_all.sh` applies the patches in `src/patches/`
-to Circle before building:
+to Circle and circle-newlib before building; `src/patches/README.md` lists
+them all. The ones to look at when updating:
 
 - `circle_sysconfig_patch.diff` enables multi-core and the USB FIQ
 - `circle_linux_bug_patch.diff` turns off `BUG_ON`, whose checks in Circle's
@@ -82,6 +87,9 @@ to Circle before building:
   the emulator calls them from core 1, as BMC64 does
 - `circle_bolt_keyboard_patch.diff` adds Logitech Bolt keyboard support
   (from BMC64)
+- `circle_property_tags_lock_patch.diff` is in Circle's develop branch since
+  November 2026 and `newlib_file_times_patch.diff` in circle-newlib's: drop
+  them once the new release has them
 
 To update, move the submodule to a new circle-stdlib release, run
 `git submodule update --init --recursive`, then `./build_sdcard.sh`. If a

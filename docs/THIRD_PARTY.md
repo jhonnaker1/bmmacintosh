@@ -6,9 +6,9 @@ The original copyright, license, and attribution notices supplied with these com
 
 ## Basilisk II
 
-BMMacintosh's Mac II kernels incorporate [Basilisk II](https://basilisk.cebix.net/), the 68k Macintosh emulator by Christian Bauer and others, under the GNU General Public License version 2 or (at your option) any later version. The version used is [kanjitalk755's macemu](https://github.com/kanjitalk755/macemu), the maintained one, at commit `0407cbd5` (the `third_party/macemu` submodule), its `BasiliskII/src`.
+BMMacintosh's Mac II kernels incorporate [Basilisk II](https://basilisk.cebix.net/), the 68k Macintosh emulator by Christian Bauer and others, under the GNU General Public License version 2 or (at your option) any later version. The version used is [kanjitalk755's macemu](https://github.com/kanjitalk755/macemu), the maintained one, at commit `98321066` (the `third_party/macemu` submodule), its `BasiliskII/src`.
 
-Its 68040 CPU core (`uae_cpu_2021`, the one Basilisk II's build uses on ARM) is ARAnyM's, from UAE by Bernd Schmidt and others, with its floating point emulation, under the same licence. BMMacintosh's front end (`src/port/ii/`) follows Basilisk II's Unix front end (`src/Unix/`), and `src/port/ii/extfs_ii.cpp` is its `extfs_unix.cpp` changed for the SD card.
+Its 68040 CPU core (`uae_cpu`) is ARAnyM's, from UAE by Bernd Schmidt and others, with its floating point emulation (`fpu_ieee.cpp`), under the same licence. BMMacintosh fixes some of its instructions while building, in copies of `gencpu.c` and `fpu_ieee.cpp` (`src/patches/basilisk_cpu_patch.diff`). BMMacintosh's front end (`src/port/ii/`) follows Basilisk II's Unix front end (`src/Unix/`), and `src/port/ii/extfs_ii.cpp` is its `extfs_unix.cpp` changed for the SD card.
 
 The Mac II's network is Basilisk II's copy of slirp (`BasiliskII/src/slirp`), by Danny Gasparovski, with TCP/IP code from 4.4BSD by the Regents of the University of California and changes from QEMU by Fabrice Bellard and Magnus Damm: under slirp's own two-clause licence, the University of California's three-clause BSD licence and the MIT licence. BMMacintosh compiles it unmodified, with its own `config.h` (`src/port/ii/slirp/`) and, on the Pi, its own sockets on Circle's (`src/slirp_sockets.cpp`). Its notices are in [`sdcard/licenses/slirp.txt`](../sdcard/licenses/slirp.txt).
 
@@ -34,7 +34,7 @@ The notices are in [`sdcard/licenses/umac.txt`](../sdcard/licenses/umac.txt) and
 
 ## zlib
 
-BMMacintosh incorporates [zlib](https://zlib.net/) 1.3.2 (the `third_party/zlib` submodule), to read MAME's zipped ROM sets, under the zlib licence. Its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
+BMMacintosh incorporates [zlib](https://zlib.net/) 1.3.2 (the `third_party/zlib` submodule), to read MAME's zipped ROM sets and write PNG screen captures, under the zlib licence. Its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
 
 ## The menu's font
 
@@ -54,7 +54,7 @@ BMApple2, and so BMMacintosh, is based on [BMCoco](https://github.com/jhonnaker1
 
 ## BMA800XL
 
-BMCoco, and so BMMacintosh, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.2.
+BMCoco, and so BMMacintosh, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.6. The screen captures' names, requests and web page are from BMA800XL 2.0 (through BMAtariST).
 
 ## circle-stdlib
 

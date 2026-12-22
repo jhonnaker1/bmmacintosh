@@ -59,6 +59,7 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
   sound and network
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
   browser and start disk images
+- Screen captures (Shift+F12, or from the web UI), as PNGs on the card
 
 ## ROMs and System software
 
@@ -110,6 +111,7 @@ is how to get past an extension that stops it: Mac OS 8.1 from MAME's
 | Key                      | Does                                              |
 |--------------------------|---------------------------------------------------|
 | F12                      | BMMacintosh's menu                                |
+| Shift+F12                | A screen capture, saved on the card               |
 | Alt                      | Command                                           |
 | Windows key              | Option                                            |
 | Ctrl                     | Control (Mac II)                                  |
@@ -170,9 +172,10 @@ tools/hostsim              Runs the three Macs on a PC for testing
 tools/mac_media.py         ROM files and disk images from MAME's
 ```
 
-Basilisk II and umac are used unmodified: everything specific to
-BMMacintosh is in `src/`. Their CPU cores are generated when they are
-built, as in their own builds.
+Basilisk II, SheepShaver and umac are submodules, left as they are:
+everything specific to BMMacintosh is in `src/`. The 68k CPU cores are
+generated when they are built, as in their own builds; Basilisk II's gets
+some fixes on the way (`src/patches/basilisk_cpu_patch.diff`).
 
 ## Licence
 

@@ -79,7 +79,7 @@ Pi4Video::Pi4Video(void)
       m_bKmsResize(false), m_bPresenter(false), m_nPosted(0), m_nDrawn(0),
       m_nShown(0), m_bPostWait(false), m_nPostFirst(0), m_nPostLast(-1),
       m_pStage(0), m_pDraw(0) {
-  for (unsigned i = 0; i < 2; i++) {
+  for (unsigned i = 0; i < DirtyBuffers; i++) {
     m_Dirty[i].buffer = 0;
     m_Dirty[i].first = 0;
     m_Dirty[i].last = 1 << 30;
@@ -469,7 +469,7 @@ void Pi4Video::WaitPresenter(bool shown) {
 
 // The lines changed since each of the direct driver's buffers was drawn.
 void Pi4Video::MarkDirty(int first, int last) {
-  for (unsigned i = 0; i < 2; i++) {
+  for (unsigned i = 0; i < DirtyBuffers; i++) {
     if (first < m_Dirty[i].first) {
       m_Dirty[i].first = first;
     }
@@ -651,7 +651,9 @@ void Pi4Video::Blank(void) {
 void Pi4Video::SetViewKms(int x, int y, int w, int h, double aspect,
                           double scale) {
   // The driver's buffers may be new: all of them is drawn again.
-  m_Dirty[0].buffer = m_Dirty[1].buffer = 0;
+  for (unsigned i = 0; i < DirtyBuffers; i++) {
+    m_Dirty[i].buffer = 0;
+  }
   if (scale <= 0.1 || scale > 1.0) {
     scale = 1.0;
   }
@@ -715,17 +717,22 @@ void Pi4Video::PresentKms(bool wait_vsync) {
   }
   // The lines changed since this buffer was last drawn (all for a buffer
   // not seen before), then none.
-  Dirty *dirty = &m_Dirty[0];
-  if (m_Dirty[0].buffer != buffer) {
-    dirty = &m_Dirty[1];
-    if (m_Dirty[1].buffer != buffer) {
-      // A new buffer: the older entry is replaced, all of it to draw.
-      dirty = m_Dirty[0].buffer == 0 || m_Dirty[1].buffer != 0 ? &m_Dirty[0] : &m_Dirty[1];
-      dirty->buffer = buffer;
-      dirty->first = 0;
-      dirty->last = 1 << 30;
-    }
+  unsigned entry = 0;
+  while (entry < DirtyBuffers && m_Dirty[entry].buffer != buffer) {
+    entry++;
   }
+  if (entry == DirtyBuffers) {
+    // A new buffer: all of it to draw. There is an entry free for it, as
+    // SetViewKms(), which alone gives the driver new ones, frees them all.
+    entry = 0;
+    while (entry < DirtyBuffers - 1 && m_Dirty[entry].buffer != 0) {
+      entry++;
+    }
+    m_Dirty[entry].buffer = buffer;
+    m_Dirty[entry].first = 0;
+    m_Dirty[entry].last = 1 << 30;
+  }
+  Dirty *dirty = &m_Dirty[entry];
   int first = dirty->first - m_nViewY, last = dirty->last - m_nViewY;
   dirty->first = 1 << 30;
   dirty->last = -1;

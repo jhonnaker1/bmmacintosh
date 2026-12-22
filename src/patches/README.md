@@ -5,7 +5,7 @@
 The following patches are applied by `make_all.sh`, in this order, while
 preparing the Circle dependency. They carry changes that are not part of the
 checked-out upstream revision. `make_all.sh --skip-patches` (and
-`build_sdcard.sh --skip-patches`) leave Circle as it is.
+`build_sdcard.sh --skip-patches`) leave Circle and circle-newlib as they are.
 
 Patches are applied to the submodule revisions pinned by circle-stdlib v21
 (Circle 51.1.1, tag `Step51.1.1`), the same revisions BMC64 uses.
@@ -13,8 +13,31 @@ Patches are applied to the submodule revisions pinned by circle-stdlib v21
 | Patch | Description |
 | --- | --- |
 | `circle_bolt_keyboard_patch.diff` | Adds Logitech Bolt keyboard receiver support (from BMC64). |
+| `circle_fatfs_exfat_patch.diff` | Turns on FatFs's exFAT (`FF_FS_EXFAT` in `addon/fatfs/ffconf.h`), for USB sticks: those over 32 GB are sold formatted with it. It changes FatFs's structures, as the next patch does, so circle-newlib must be built with it too. From BMDOS. |
+| `circle_fatfs_fastseek_patch.diff` | Turns on FatFs's fast seek (`FF_USE_FASTSEEK` in `addon/fatfs/ffconf.h`), for `newlib_fastseek_patch.diff` and `src/sdcard/sd_fs_fatfs.c`. It changes FatFs's `FIL`, so circle-newlib must be built with it too (`make_all.sh` builds both). From BMNeXT. |
 | `circle_linux_bug_patch.diff` | Turns off `BUG_ON`. Circle's Linux emulation, which VCHIQ uses for the display and sound, asserts with `BUG_ON` that it only runs on core 0; BMMacintosh calls it from core 1, where the emulator runs (as BMC64 does with VICE). Without it the Pi halts with `mutex.cpp(9): assertion failed`. From BMC64's `circle_patch.diff`. |
+| `circle_property_tags_lock_patch.diff` | Holds the firmware request page (`CBcmPropertyTags`, `lib/bcmpropertytags.cpp`) with a spinlock for the whole request: only the mailbox was locked, so with the Pi 5's fan reading the temperature on core 0 while another core asked for something else, an answer could reach the wrong core. From BMDOS; in Circle's develop branch since November 2026 (PR #774), so it can go when Circle is updated. |
 | `circle_sysconfig_patch.diff` | Enables multi-core support and the USB FIQ in `sysconfig.h`. From BMC64's `circle_patch.diff`. Also saves the floating point registers on interrupts on the Pi Zero, as Circle already does on the Pi 2 and later with GCC 12 or newer; on its one core, interrupts would otherwise clobber the emulator's (BMC64's Pi Zero build does the same). |
 | `circle_tcp_receive_window_patch.diff` | Adds `CTCPConnection::SetReceiveWindow()`, which sets the TCP receive window, in segments, for connections opened after it (1 to 44; Circle's default is 10). BMA800XL uses 10 on Ethernet and 44 (64,240 bytes, the largest that fits without window scaling) on Wi-Fi, for faster web UI uploads. From BMC64. |
+| `circle_usb_mouse_usage_page_patch.diff` | For receivers whose mouse is found but doesn't move: Circle's USB mouse driver took usages 1 (Pointer) and 2 (Mouse), and X, Y and Wheel, from any usage page, so a vendor-specific collection with those numbers before the real mouse (the Geezer 2.4G set, `1ea7:0066`) was read as the mouse, and every report was dropped. Now only the Generic Desktop page's usages count, a report must have the mouse's report ID, and the report layout starts cleared (as upstream Circle's 0ca3147). From BMAmiga, where nobody has yet confirmed it on such a receiver (its issue #3). |
 
-Basilisk II, SheepShaver and umac are not patched; see `docs/UPDATING.md`.
+## circle-newlib
+
+Applied by `make_all.sh` after Circle's, to circle-newlib (Circle's C
+library), reset first in the same way.
+
+| Patch | Description |
+| --- | --- |
+| `newlib_fastseek_patch.diff` | Fast seek for files of 1 MB or more opened as they are (the Mac Plus's disk image): their cluster map is made when they are opened, so a seek back no longer follows the cluster chain from the file's start, a read from the SD card for every 128 clusters. A file in fast seek mode can't grow, so the map is let go before a write or seek past its end, and before truncating. The Mac II's and Power Mac's images don't go through newlib: `src/sdcard/sd_fs_fatfs.c` does the same for them. |
+| `newlib_file_times_patch.diff` | File times: `stat()` and `fstat()` give a file's date (it was 0, 1970), and `utimes()` and `utimensat()` set it (they were stubs). For the dates of files in the shared folder (ExtFS). circle-newlib's own change (PR #3 and the fixes after it, up to 0bbfca780), with the few lines `libgloss/Makefile.in` needs instead of its regenerated build files; it can go when circle-newlib is updated. From BMAtariST. |
+
+## Basilisk II
+
+Not applied to the submodule: the `Makefile` (and `tools/hostsim/Makefile`)
+copies the two files it changes into the build folder and applies it there.
+
+| Patch | Description |
+| --- | --- |
+| `basilisk_cpu_patch.diff` | Fixes instructions of the Mac II's CPU core (`uae_cpu`), most of which the core macemu had for ARM until December 2026 (`uae_cpu_2021`) did right. In `gencpu.c`: CAS2 stored both values at the first address and loaded the wrong registers when it failed; CAS.B and CAS.W changed the whole of Dc; MOVES with a displacement or index read the wrong words and went on at the wrong address; bit fields in a data register didn't go on from bit 0 to bit 31, and BFINS took Z from the whole register; DIVx.L, TRAPcc and TRAPV put the wrong instruction address in the exception frame. In `fpu/fpu_ieee.cpp`: FSCALE used an extended's exponent on a double. `tools/hostsim/cpu_test.cpp` checks them; none has been sent upstream yet. |
+
+SheepShaver and umac are not patched; see `docs/UPDATING.md`.

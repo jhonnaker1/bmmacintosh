@@ -62,7 +62,8 @@ enum {
 	USAGE_RALT = 0xe6, USAGE_RGUI = 0xe7
 };
 
-/* F12 opens the menu (as in BMCoco, BMApple2 and BMAtariST). */
+/* F12 opens the menu (as in BMCoco, BMApple2 and BMAtariST), and with Shift
+   takes a screen capture (screen_capture.c). */
 #define KEY_MENU   USAGE_F12
 
 /* The two machines, each a kernel of its own. */
@@ -201,6 +202,8 @@ unsigned bmmac_check(int on);
 const char *bmmac_base_name(const char *path);
 int bmmac_browse(const char *title, const char *dir, const char *const exts[],
                  char *path, size_t size);
+/* Is the disk image PATH over 4 GB? bmmac_browse() refuses those. */
+int bmmac_image_too_big(const char *path);
 /* Something changed that needs a reboot: the menu offers one. */
 void bmmac_reboot_needed(void);
 
@@ -224,6 +227,9 @@ void emu_screen_view(int *w, int *h, double *aspect);
 /* Copies the Mac's screen to the frame buffer, if it changed (or FORCE).
    Returns TRUE if it copied it. */
 int emu_screen_copy(uint16_t *fb, int pitch_px, int force);
+/* The Mac's screen as it is now, 0xRRGGBB, the lines of emu_screen_view()'s
+   size one after another. FALSE if there is none. */
+int emu_screen_read(uint32_t *pixels);
 /* A key (the Mac's key code) pressed or released, and the mouse moved
    (DX right, DY down, in pixels; BUTTONS bit 0 the button). */
 void emu_key(int mac_code, int pressed);

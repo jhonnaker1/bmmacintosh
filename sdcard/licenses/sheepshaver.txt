@@ -4,7 +4,7 @@ SheepShaver
 BMMacintosh's Power Mac kernels include SheepShaver, the PowerPC
 Macintosh emulator by Christian Bauer, Marc Hellwig and others, from
 kanjitalk755's macemu (https://github.com/kanjitalk755/macemu, commit
-f532be3d3d70b70f272b52050ce0889a4025d624, SheepShaver/src, with the
+983210661bd49902dd51ff43cea7e234a8a257b4, SheepShaver/src, with the
 parts it shares with Basilisk II).
 
   SheepShaver (C) 1997-2008 Christian Bauer and Marc Hellwig

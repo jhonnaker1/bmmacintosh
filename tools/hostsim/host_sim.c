@@ -21,7 +21,8 @@
  *                                  usb2/, usb3/)
  *   <frame> shot <file.ppm>        save the visible screen
  *   <frame> audio                  print audio statistics
- *   <frame> webui <reboot|coldstart>  a request from the web UI
+ *   <frame> webui <reboot|coldstart|capture>  a request from the web UI
+ *   <frame> capture-result [timeout]  what the web UI gets for its capture
  *   <frame> netprobe <dhcp|dns>    the Mac II's network asked for an address or a name
  *   <frame> run <path>             the web UI starts a file
  *   <frame> quit                   end the test
@@ -51,6 +52,7 @@
 #include <sys/socket.h>
 
 #include "../../src/host.h"
+#include "../../src/port/screen_capture.h"
 #include "live.h"
 
 /* From src/port/platform.c, called by the web UI on the Pi. */
@@ -591,6 +593,17 @@ static void run_script(void)
 				bmmac_request_power(0);
 			else if (strstr(line + n, "coldstart"))
 				bmmac_request_coldstart();
+			else if (strstr(line + n, "capture"))
+				fprintf(stderr, "[sim] screen capture request: %s\n",
+				        bmmac_request_screen_capture() ? "queued" : "busy");
+		} else if (strcmp(cmd, "capture-result") == 0) {
+			char name[BMMAC_CAPTURE_FILENAME_MAX];
+			enum bmmac_capture_result r =
+				bmmac_screen_capture_result(name, strstr(line + n, "timeout") != NULL);
+			fprintf(stderr, "[sim] screen capture result: %s\n",
+			        r == BMMAC_CAPTURE_SAVED ? name
+			        : r == BMMAC_CAPTURE_FAILED ? "failed"
+			        : r == BMMAC_CAPTURE_TIMED_OUT ? "timed out" : "pending");
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "

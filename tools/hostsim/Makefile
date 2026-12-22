@@ -14,7 +14,7 @@ include $(ROOT)/src/port/ii/basilisk.mk
 include $(ROOT)/src/port/plus/umac.mk
 include $(ROOT)/src/port/ppc/sheepshaver.mk
 
-ZLIB_SRCS = adler32.c crc32.c inffast.c inflate.c inftrees.c zutil.c
+ZLIB_SRCS = adler32.c compress.c crc32.c deflate.c inffast.c inflate.c inftrees.c trees.c zutil.c
 ZLIB_CFLAGS = -DHAVE_UNISTD_H -DHAVE_STDARG_H -w
 
 CC ?= cc
@@ -28,7 +28,7 @@ CFLAGS = -O2 -g
 WARN = -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers
 
 # The front end both share.
-COMMON_SRCS = frontend.c keymap.c menu.c machine.c osd.c roms.c
+COMMON_SRCS = frontend.c keymap.c menu.c machine.c osd.c roms.c screen_capture.c
 COMMON_OBJS := $(addprefix $(OUT)/port/,$(COMMON_SRCS:.c=.o)) \
                $(addprefix $(OUT)/zlib/,$(ZLIB_SRCS:.c=.o)) \
                $(OUT)/host_sim.o $(OUT)/live.o
@@ -37,6 +37,7 @@ COMMON_OBJS := $(addprefix $(OUT)/port/,$(COMMON_SRCS:.c=.o)) \
 
 B2_OBJS := $(addprefix $(OUT)/b2/,$(B2_CORE_SRCS:.cpp=.o)) \
            $(addprefix $(GEN)/,$(B2_GEN_SRCS:.cpp=.o)) \
+           $(GEN)/fpu_ieee.o \
            $(foreach n,$(B2_CPUEMU_PARTS),$(GEN)/cpuemu$(n).o) \
            $(addprefix $(OUT)/port/ii/,$(B2_PORT_SRCS:.cpp=.o)) \
            $(addprefix $(OUT)/slirp/,$(B2_SLIRP_SRCS:.c=.o)) \
@@ -64,12 +65,23 @@ UMAC_OBJS := $(addprefix $(OUT)/umac/,$(UMAC_CORE_SRCS:.c=.o)) \
              $(addprefix $(OUT)/port/plus/,$(UMAC_PORT_SRCS:.c=.o))
 UMAC_FLAGS = $(CFLAGS) $(UMAC_CFLAGS) $(UMAC_INCLUDES) -I $(GEN)
 
-all: $(OUT)/macii_sim $(OUT)/macplus_sim $(OUT)/macppc_sim
+all: $(OUT)/macii_sim $(OUT)/macplus_sim $(OUT)/macppc_sim $(OUT)/cpu_test
 
 ppc: $(OUT)/macppc_sim
 
 $(OUT)/macii_sim: $(COMMON_OBJS) $(B2_OBJS)
 	$(CXX) -o $@ $^ -lm
+
+# The CPU core by itself.
+$(OUT)/cpu_test: $(OUT)/cpu_test.o $(GEN)/fpu_ieee.o \
+                 $(addprefix $(GEN)/,$(B2_GEN_SRCS:.cpp=.o)) \
+                 $(foreach n,$(B2_CPUEMU_PARTS),$(GEN)/cpuemu$(n).o) \
+                 $(addprefix $(OUT)/b2/uae_cpu/,basilisk_glue.o newcpu.o readcpu.o memory.o)
+	$(CXX) -o $@ $^ -lm
+
+$(OUT)/cpu_test.o: cpu_test.cpp $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
+	@mkdir -p $(dir $@)
+	$(CXX) $(B2_FLAGS) -c -o $@ $<
 
 $(OUT)/macplus_sim: $(COMMON_OBJS) $(UMAC_OBJS)
 	$(CC) -o $@ $^ -lm
@@ -104,31 +116,37 @@ $(PPC_OUT)/ii/%.o: $(ROOT)/src/port/ii/%.cpp $(ROOT)/src/port/ii/ii.h $(ROOT)/sr
 
 # Basilisk II's CPU tables and opcode handlers, as its build makes them
 # (Unix/Makefile.in): build68k and gencpu are built for this computer.
-$(GEN)/build68k: $(B2)/$(B2_UAE)/build68k.c
+# (basilisk.mk: a build folder from before a change of core starts again.)
+$(GEN)/build68k: $(B2)/uae_cpu/build68k.c $(ROOT)/src/port/ii/basilisk.mk
 	@mkdir -p $(GEN)
 	$(HOSTCC) $(B2_INCLUDES) -o $@ $<
 
-$(GEN)/cpudefs.cpp: $(GEN)/build68k $(B2)/$(B2_UAE)/table68k
-	$(GEN)/build68k < $(B2)/$(B2_UAE)/table68k > $@
+$(GEN)/cpudefs.cpp: $(GEN)/build68k $(B2)/uae_cpu/table68k
+	$(GEN)/build68k < $(B2)/uae_cpu/table68k > $@
 
-# uae_cpu_2021's gencpu.c is C++; uae_cpu's is C.
-ifeq ($(B2_UAE),uae_cpu_2021)
-GENCPU_LANG = -x c++
-else
-GENCPU_LANG = -x c
-endif
+# The CPU core's files that BMMacintosh fixes, copied and patched.
+B2_PATCHED := $(GEN)/patched
+$(B2_PATCHED)/done: $(addprefix $(B2)/,$(B2_PATCHED_SRCS)) $(B2_CPU_PATCH)
+	mkdir -p $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu
+	for f in $(B2_PATCHED_SRCS); do \
+	    cp "$(B2)/$$f" "$(B2_PATCHED)/BasiliskII/src/$$f" || exit 1; done
+	patch -s -p1 -d $(B2_PATCHED) < $(B2_CPU_PATCH)
+	touch $@
 
-$(GEN)/gencpu: $(GEN)/cpudefs.cpp $(B2)/$(B2_UAE)/gencpu.c $(B2)/$(B2_UAE)/readcpu.cpp
+$(GEN)/gencpu: $(GEN)/cpudefs.cpp $(B2_PATCHED)/done $(B2)/uae_cpu/readcpu.cpp
 	$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN) -w -c -o $(GEN)/gencpu.o \
-	    $(GENCPU_LANG) $(B2)/$(B2_UAE)/gencpu.c
+	    -x c $(B2_PATCHED)/BasiliskII/src/uae_cpu/gencpu.c
 	$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN) -w -o $@ \
-	    $(GEN)/gencpu.o $(B2)/$(B2_UAE)/readcpu.cpp $(GEN)/cpudefs.cpp
+	    $(GEN)/gencpu.o $(B2)/uae_cpu/readcpu.cpp $(GEN)/cpudefs.cpp
+
+$(GEN)/fpu_ieee.o: $(B2_PATCHED)/done $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
+	$(CXX) $(B2_FLAGS) -c -o $@ $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu/fpu_ieee.cpp
 
 # gencpu writes into the current folder.
 $(GEN)/cpuemu.cpp: $(GEN)/gencpu
 	cd $(GEN) && ./gencpu
 
-$(GEN)/cpustbl.cpp $(GEN)/cpufunctbl.cpp $(GEN)/cputbl.h: $(GEN)/cpuemu.cpp
+$(GEN)/cpustbl.cpp $(GEN)/cputbl.h: $(GEN)/cpuemu.cpp
 
 $(GEN)/cpuemu%.o: $(GEN)/cpuemu.cpp $(ROOT)/src/port/ii/sysdeps.h
 	@$(CXX) $(B2_FLAGS) -DPART_$* -c -o $@ $<
@@ -169,7 +187,7 @@ $(GEN)/m68kops.o: $(GEN)/m68kops.c
 
 $(OUT)/umac/main.o: UMAC_FLAGS += $(UMAC_MAIN_CFLAGS)
 
-$(OUT)/umac/%.o: $(UMAC)/src/%.c $(GEN)/m68kops.h $(ROOT)/src/port/plus/sonydrv.h
+$(OUT)/umac/%.o: $(UMAC)/src/%.c $(GEN)/m68kops.h $(ROOT)/src/port/plus/sonydrv.h $(ROOT)/src/port/plus/umac.mk
 	@mkdir -p $(dir $@)
 	@$(CC) $(UMAC_FLAGS) -c -o $@ $<
 

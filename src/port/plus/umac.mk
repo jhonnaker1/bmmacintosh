@@ -37,5 +37,8 @@ UMAC_INCLUDES = -I $(SRCROOT)src/port/plus -I $(UMAC)/include -I $(MUSASHI)
 # here, and main_plus.c's is used instead. And its keyboard answers the
 # Mac's Inquiry but not Instant, which the keypad and arrow keys need: its
 # call to via_init() goes to main_plus.c's plus_via_init(), which answers
-# Instant before passing the rest on.
-UMAC_MAIN_CFLAGS = -Dumac_disc_ejected=umac_main_disc_ejected -Dvia_init=plus_via_init
+# Instant before passing the rest on. Its mouse moves 200 steps a second at
+# most: main_plus.c moves it instead, from plus_execute() (called for
+# m68k_execute()), and plus_scc_init() tells it when the Mac took a step.
+UMAC_MAIN_CFLAGS = -Dumac_disc_ejected=umac_main_disc_ejected -Dvia_init=plus_via_init \
+                   -Dscc_init=plus_scc_init -Dm68k_execute=plus_execute

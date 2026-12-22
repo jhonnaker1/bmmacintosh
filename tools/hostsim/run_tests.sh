@@ -193,6 +193,15 @@ differ() {
     fi
 }
 
+# either NAME SHOT A B: SHOT is A or B (the "?" on the disk comes and goes)
+either() {
+    if [ -f "$OUT/$1/$2.ppm" ] && { cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$3.ppm" || cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$4.ppm"; }; then
+        pass "$1: $2 is $3 or $4"
+    else
+        fail "$1" "$2 is neither $3 nor $4"
+    fi
+}
+
 # USB HID usages used below.
 F12=0x45 DOWN=0x51 UP=0x52 ENTER=0x28 ESC=0x29 POWER=0x66 LSHIFT=0xe1
 
@@ -204,6 +213,55 @@ downs() {
     for ((i = 0; i < $1; i++)); do key $DOWN $(($2 + i * 4)); done
 }
 
+# capture FRAME: Shift+F12
+capture() { printf '%d key 0xe1 1\\n' "$1"; key $F12 $(($1 + 2)); printf '%d key 0xe1 0\\n' $(($1 + 6)); }
+# is_capture NAME CAPTURE SHOT...: the PNG in screencaptures/ is the picture of
+# one of the screenshots (which have 5, 6 and 5 bits of each colour)
+is_capture() {
+    local name=$1 capture=$2 shot shots=()
+    shift 2
+    for shot in "$@"; do shots+=("$OUT/$name/$shot.ppm"); done
+    set -- "$name" "$capture"
+    if python3 - "$OUT/$1/screencaptures/$2.png" "${shots[@]}" <<'PY'
+import struct, sys, zlib
+def png(path):
+    d = open(path, 'rb').read()
+    assert d[:8] == b'\x89PNG\r\n\x1a\n'
+    at, chunks = 8, {}
+    while at < len(d):
+        n, kind = struct.unpack('>I4s', d[at:at + 8])
+        body = d[at + 8:at + 8 + n]
+        assert struct.unpack('>I', d[at + 8 + n:at + 12 + n])[0] == zlib.crc32(kind + body)
+        chunks[kind] = body
+        at += 12 + n
+    assert kind == b'IEND'
+    w, h, bits, mode = struct.unpack('>IIBB', chunks[b'IHDR'][:10])
+    raw, size = zlib.decompress(chunks[b'IDAT']), {2: 3, 3: 1}[mode]
+    assert bits == 8 and len(raw) == h * (w * size + 1)
+    out = b''
+    for y in range(h):
+        line = raw[y * (w * size + 1):(y + 1) * (w * size + 1)]
+        assert line[0] == 0
+        out += line[1:]
+    if mode == 3:
+        pal = chunks[b'PLTE']
+        out = b''.join(pal[i * 3:i * 3 + 3] for i in out)
+    return w, h, out
+w, h, picture = png(sys.argv[1])
+masks = (0xf8, 0xfc, 0xf8)
+def is_shot(path):
+    _, size, _, frame = open(path, 'rb').read().split(b'\n', 3)
+    return size == b'%d %d' % (w, h) and len(frame) == len(picture) and all(
+        (a ^ b) & masks[i % 3] == 0 for i, (a, b) in enumerate(zip(picture, frame)))
+assert any(is_shot(path) for path in sys.argv[2:])
+PY
+    then
+        pass "$1: $2.png is the Mac's screen"
+    else
+        fail "$1" "$2.png isn't the Mac's screen"
+    fi
+}
+
 echo "The web UI's pages and the Pi's web server"
 # The server (Pi only) refuses saves and shutdowns without the header the
 # pages send, so the two names must stay the same.
@@ -213,6 +271,13 @@ if [ -n "$sent" ] && grep -q "HasHeader(request, \"$sent:\")" "$ROOT/src/webui/w
     pass "webui: the server checks the header the pages send ($sent)"
 else
     fail webui "the pages send ${sent:-no header}, which src/webui/webui.cpp doesn't check for"
+fi
+
+echo "The Mac II's 68k instructions, the ones src/patches fixes"
+if result=$("$HERE/build/cpu_test"); then
+    pass "cpu_test: $result"
+else
+    fail cpu_test "$result"
 fi
 
 echo "No ROM: both say what's missing"
@@ -230,6 +295,41 @@ ln -s "$OUT/empty" "$OUT/norom_ppc/roms"
 run "$PPC" norom_ppc 60 "" '120 shot a.ppm\n121 quit\n'
 check_log norom_ppc "No Power Macintosh ROM" "the Power Mac asks for a ROM"
 menu_shown norom_ppc a
+
+echo "Wi-Fi settings changed in the menu keep the Wi-Fi key"
+# Menu, Network (eight down), Wi-Fi Country (four down): GB. wifi NAME PSK
+# MESSAGE. The menu is there without a ROM.
+wifi() {
+    mkdir -p "$OUT/$1"
+    ln -s "$OUT/empty" "$OUT/$1/roms"
+    printf 'country=US\n\nnetwork={\n\tssid="Home"\n\tpsk=%s\n\tkey_mgmt=WPA-PSK\n}\n' "$2" > "$OUT/$1/wpa_supplicant.conf"
+    run "$PLUS" "$1" 60 "" "$(key $F12 100)$(downs 8 110)$(key $ENTER 150)$(downs 4 160)$(key $ENTER 185)$(key 0x2a 190)$(key 0x2a 195)200 type GB\n$(key $ENTER 220)250 quit\n"
+    check_cfg "$1" wpa_supplicant.conf "^country=GB" "the country changed"
+    if grep -qxF "$(printf '\tpsk=%s' "$2")" "$OUT/$1/wpa_supplicant.conf"; then
+        pass "$1: $3"
+    else
+        fail "$1" "the key was spoiled (see out/$1/wpa_supplicant.conf)"
+    fi
+}
+# As wpa_passphrase writes it, not in quotes.
+wifi wifikey 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "a key of 64 hex digits kept"
+wifi wifiquote '"pass"word1"' "a password with a quote in it kept"
+wifi wifipass '"password with spaces"' "a password kept"
+
+echo "Disk images over 4 GB (an exFAT stick's) are refused"
+# big_image FILE: 5 GB, none of it on the disk
+big_image() { python3 -c 'import sys; open(sys.argv[1], "wb").truncate(5 << 30)' "$1"; }
+mkdir -p "$OUT/bigmenu/disks"
+ln -s "$OUT/empty" "$OUT/bigmenu/roms"
+big_image "$OUT/bigmenu/disks/big.dsk"
+run "$PLUS" bigmenu 60 "" "$(key $F12 100)$(key $ENTER 120)140 shot files.ppm\n$(downs 1 150)$(key $ENTER 170)190 shot refused.ppm\n191 quit\n"
+rm -f "$OUT/bigmenu/disks/big.dsk"
+differ bigmenu files refused
+if grep -q "plus_disk" "$OUT/bigmenu/bmmac.cfg" 2>/dev/null; then
+    fail bigmenu "the menu took a 5 GB image"
+else
+    pass "bigmenu: the menu doesn't take it"
+fi
 
 echo
 echo "Power Mac (SheepShaver)"
@@ -262,7 +362,7 @@ if [ -n "${BMMAC_PPC_ROM:-}" ] && [ -f "$BMMAC_PPC_ROM" ] && [ -n "${BMMAC_PPC_D
     copy_disk "$BMMAC_PPC_DISK" "$OUT/ppcboot/disks/macos9.dmg"
     printf 'disk disks/macos9.dmg\nramsize 268435456\n' > "$OUT/ppcboot/macppc.prefs"
     BMMAC_IP=192.168.1.50 run "$PPC" ppcboot 60 "" \
-        "1200 netprobe dhcp\n1260 netprobe dns\n$(key $ENTER 1400)2700 shot a.ppm\n2710 mouse 40 30 0\n2711 mouse 40 30 0\n2740 shot b.ppm\n2741 quit\n"
+        "1200 netprobe dhcp\n1260 netprobe dns\n$(key $ENTER 1400)2700 shot a.ppm\n2710 mouse 40 30 0\n2711 mouse 40 30 0\n2740 shot b.ppm\n2741 webui capture\n2746 quit\n"
     rm -f "$OUT/ppcboot/disks/macos9.dmg"
     check_log ppcboot "PowerPC, 256 MB, ROM roms/Mac OS ROM" "the Mac OS ROM, 256 MB"
     check_log ppcboot "PowerPC CPU emulator" "SheepShaver's PowerPC starts"
@@ -270,6 +370,7 @@ if [ -n "${BMMAC_PPC_ROM:-}" ] && [ -f "$BMMAC_PPC_ROM" ] && [ -n "${BMMAC_PPC_D
     check_log ppcboot "netprobe: DNS answer" "slirp's DNS answers"
     finder ppcboot a
     differ ppcboot a b
+    is_capture ppcboot 000001-power-mac b
 else
     skip "Power Mac boot (no BMMAC_PPC_ROM and BMMAC_PPC_DISK)"
 fi
@@ -409,6 +510,34 @@ run "$II" iicoldstart 60 "" '600 webui coldstart\n900 shot a.ppm\n901 quit\n'
 check_log iicoldstart "Web UI: restart" "restarts the Mac"
 question iicoldstart a
 
+echo "Screen captures (Shift+F12, and the web UI's)"
+mkdir -p "$OUT/iicapture/screencaptures"
+echo other > "$OUT/iicapture/screencaptures/000007-other.png"
+run "$II" iicapture 60 "" "540 shot clean.ppm\n600 shot blink.ppm\n$(capture 610)630 shot saved.ppm\n900 shot after.ppm\n910 webui capture\n910 capture-result\n910 webui capture\n915 capture-result\n$(key $F12 930)950 shot menu.ppm\n951 webui capture\n956 capture-result\n$(key $ESC 980)1200 shot end.ppm\n1201 quit\n"
+check_log iicapture "Screen capture saved: .*/screencaptures/000008-mac-ii\.png" "Shift+F12: numbered after the highest there"
+check_log iicapture "screen capture result: pending" "the web UI waits for the file"
+check_log iicapture "screen capture request: busy" "one web UI request at a time"
+check_log iicapture "screen capture result: 000009-mac-ii\.png" "the web UI gets the name"
+check_log iicapture "screen capture result: 000010-mac-ii\.png" "one while the menu is open"
+differ iicapture clean blink
+differ iicapture clean saved
+differ iicapture blink saved
+either iicapture after clean blink
+menu_shown iicapture menu
+either iicapture end clean blink
+for n in 08 09 10; do is_capture iicapture "0000$n-mac-ii" clean blink; done
+if [ "$(cat "$OUT/iicapture/screencaptures/000007-other.png")" = other ]; then
+    pass "iicapture: files there are left alone"
+else
+    fail "iicapture" "a file there was overwritten"
+fi
+mkdir -p "$OUT/iicapturefail"
+touch "$OUT/iicapturefail/screencaptures"
+run "$II" iicapturefail 60 "" '600 webui capture\n600 capture-result timeout\n610 webui capture\n620 capture-result\n630 quit\n'
+check_log iicapturefail "screen capture result: timed out" "the web UI can give up"
+check_log iicapturefail "screen capture result: failed" "the web UI hears of a failure"
+check_log iicapturefail "Screen capture: cannot open" "a failure is logged"
+
 echo "Switching to the Mac Plus"
 # Menu, Machine (eight down), Mac Plus, Yes (up from No).
 run "$II" iiswitch 60 "" "$(key $F12 600)$(downs 8 610)$(key $ENTER 640)$(key $ENTER 650)$(key $UP 660)$(key $ENTER 670)700 quit\n"
@@ -452,6 +581,11 @@ every_frame plusboot
 no_underruns plusboot
 sound_made plusboot
 
+echo "Screen capture"
+run "$PLUS" pluscapture 60 "plus_ram=512" "900 shot a.ppm\n$(capture 910)940 quit\n"
+check_log pluscapture "Screen capture saved: .*/screencaptures/000001-mac-plus\.png" "the first one makes the folder"
+is_capture pluscapture 000001-mac-plus a
+
 echo "A Mac 128K's memory"
 run "$PLUS" plus128 60 "plus_ram=128" '300 shot a.ppm\n301 quit\n'
 check_log plus128 "Macintosh Plus, 128K" "128K"
@@ -460,6 +594,32 @@ question plus128 a
 echo "Mouse"
 run "$PLUS" plusmouse 60 "plus_ram=512" '900 shot before.ppm\n910 mouse 40 30 0\n911 mouse 40 30 0\n912 mouse 40 30 0\n940 shot after.ppm\n941 quit\n'
 differ plusmouse before after
+# The Mac has a frame's movement by the next one, all of it: a flick has
+# settled two frames later, and there and back by the same (slowly, or the
+# Mac speeds it up) is where it was.
+run "$PLUS" plusmouse2 60 "plus_ram=512" "900 shot before.ppm
+$(for i in 1 2 3 4 5 6; do echo "$((900 + i)) mouse 6 5 0"; done)
+908 shot there.ppm\n909 shot settled.ppm
+$(for i in 1 2 3 4 5 6; do echo "$((910 + i)) mouse -6 -5 0"; done)
+918 shot back.ppm\n919 mouse 60 40 0\n921 shot flick.ppm\n922 shot flicked.ppm\n923 quit\n"
+same plusmouse2 flick flicked
+differ plusmouse2 before there
+same plusmouse2 there settled
+same plusmouse2 before back
+
+echo "A disk image over 4 GB in the settings is refused, and the Mac starts"
+mkdir -p "$OUT/plusbig" "$OUT/iibig"
+big_image "$OUT/plusbig/big.dsk"
+run "$PLUS" plusbig 60 "plus_disk=$OUT/plusbig/big.dsk" '1800 shot a.ppm\n1801 quit\n'
+rm -f "$OUT/plusbig/big.dsk"
+check_log plusbig "the disk image .*big\.dsk is over 4 GB" "refused on the Mac Plus"
+question plusbig a
+big_image "$OUT/iibig/big.hda"
+printf 'disk big.hda\n' > "$OUT/iibig/macii.prefs"
+run "$II" iibig 60 "" '600 shot a.ppm\n601 quit\n'
+rm -f "$OUT/iibig/big.hda"
+check_log iibig "the disk image big\.hda is over 4 GB" "refused on the Mac II"
+question iibig a
 
 echo "Menu (F12)"
 run "$PLUS" plusmenu 60 "plus_ram=512" "900 shot before.ppm\n$(key $F12 910)930 shot menu.ppm\n$(key $ESC 940)960 shot after.ppm\n961 quit\n"

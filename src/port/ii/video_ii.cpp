@@ -46,6 +46,7 @@ public:
 
 static BM_monitor_desc *monitor;
 static uint16_t palette565[256];
+static uint32_t palette888[256];   /* for screen captures */
 /* The frame buffer as last converted, to find the lines that changed. */
 static uint8 *shadow;
 static bool repaint;
@@ -69,8 +70,10 @@ void BM_monitor_desc::switch_to_current_mode(void)
 void BM_monitor_desc::set_palette(uint8 *pal, int num)
 {
 	int i;
-	for (i = 0; i < num && i < 256; i++)
+	for (i = 0; i < num && i < 256; i++) {
 		palette565[i] = rgb565(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]);
+		palette888[i] = (uint32_t) pal[i * 3] << 16 | pal[i * 3 + 1] << 8 | pal[i * 3 + 2];
+	}
 	repaint = true;
 }
 
@@ -142,6 +145,8 @@ bool VideoInit(bool classic)
 		return false;
 	memset(palette565, 0, sizeof palette565);
 	palette565[0] = 0xffff;
+	memset(palette888, 0, sizeof palette888);
+	palette888[0] = 0xffffff;
 	monitor->switch_to_current_mode();
 	return true;
 }
@@ -214,6 +219,41 @@ static void convert_line(const uint8 *src, uint16_t *dst, uint32 width, video_de
 	}
 }
 
+/* The same, in all the colours (for screen captures). */
+static void read_line(const uint8 *src, uint32_t *dst, uint32 width, video_depth depth)
+{
+	uint32 x;
+	switch (depth) {
+	case VDEPTH_1BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 3] >> (7 - (x & 7))) & 1];
+		break;
+	case VDEPTH_2BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 2] >> (6 - 2 * (x & 3))) & 3];
+		break;
+	case VDEPTH_4BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[(src[x >> 1] >> (4 - 4 * (x & 1))) & 15];
+		break;
+	case VDEPTH_8BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = palette888[src[x]];
+		break;
+	case VDEPTH_16BIT:
+		for (x = 0; x < width; x++) {
+			unsigned v = (unsigned) src[x * 2] << 8 | src[x * 2 + 1];
+			unsigned r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
+			dst[x] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+		}
+		break;
+	case VDEPTH_32BIT:
+		for (x = 0; x < width; x++)
+			dst[x] = (uint32_t) src[x * 4 + 1] << 16 | src[x * 4 + 2] << 8 | src[x * 4 + 3];
+		break;
+	}
+}
+
 void emu_screen_view(int *w, int *h, double *aspect)
 {
 	if (monitor == NULL) {
@@ -248,4 +288,14 @@ int emu_screen_copy(uint16_t *fb, int pitch_px, int force)
 		copied = TRUE;
 	}
 	return copied;
+}
+
+int emu_screen_read(uint32_t *pixels)
+{
+	if (monitor == NULL)
+		return FALSE;
+	const video_mode &mode = monitor->get_current_mode();
+	for (uint32 y = 0; y < mode.y; y++)
+		read_line(ii_frame_buffer + y * mode.bytes_per_row, pixels + y * mode.x, mode.x, mode.depth);
+	return TRUE;
 }

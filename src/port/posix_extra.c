@@ -7,8 +7,10 @@
  *
  * rmdir(): it removes folders. FatFs's f_unlink(), which unlink() is,
  * removes empty folders too.
- * utime(): it sets a file's dates when the Mac does. FatFs can only set
- * the modification date, and the file's dates are left as they are.
+ * utime(): it sets a file's dates when the Mac does. It is made of
+ * circle-newlib's utimes() (src/patches/newlib_file_times_patch.diff),
+ * which sets the modification date, the one stat() gives back. From
+ * BMAtariST.
  * access(): it checks a file is there.
  * creat(): it makes new files.
  *
@@ -21,8 +23,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <utime.h>
+
+/* circle-newlib's MAX_OPEN_FILES */
+#define OPEN_FILES 20
 
 int rmdir(const char *path)
 {
@@ -31,9 +37,19 @@ int rmdir(const char *path)
 
 int utime(const char *path, const struct utimbuf *times)
 {
-	(void) path;
-	(void) times;
-	return 0;
+	struct timeval tv[2];
+	int fd;
+	/* The Mac may set the date of a file it still has open. FatFs dates a
+	   file that was written to when it is closed, which would undo it,
+	   unless it is synced first. */
+	for (fd = 3; fd < 3 + OPEN_FILES; fd++)
+		fsync(fd);
+	if (times == NULL)
+		return utimes(path, NULL);
+	tv[0].tv_sec = times->actime;
+	tv[1].tv_sec = times->modtime;
+	tv[0].tv_usec = tv[1].tv_usec = 0;
+	return utimes(path, tv);
 }
 
 int access(const char *path, int mode)

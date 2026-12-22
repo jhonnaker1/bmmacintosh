@@ -22,6 +22,7 @@ extern const char *circle_get_disk_volume(void);
 
 struct sd_file {
   FIL fil;
+  int may_map;  // fast seek: not tried yet
 };
 
 // A path naming its volume ("USB:/games") is used as it is; others are on
@@ -57,7 +58,7 @@ static int result(FRESULT fr) {
 
 static void to_info(const FILINFO *fi, sd_info *info) {
   snprintf(info->name, sizeof(info->name), "%s", fi->fname);
-  info->size = (uint32_t)fi->fsize;
+  info->size = fi->fsize;
   info->is_dir = (fi->fattrib & AM_DIR) != 0;
   memset(&info->mtime, 0, sizeof(info->mtime));
   if (fi->fdate != 0) {
@@ -70,6 +71,56 @@ static void to_info(const FILINFO *fi, sd_info *info) {
   }
 }
 
+// ---- Fast seek ----
+//
+// Without it, FatFs follows a file's cluster chain from its start for each
+// seek back, one sector of the FAT read from the card at a time: hundreds of
+// reads a seek in a disk image of gigabytes. With it, a map of the file's
+// fragments is made once (fil.cltbl). The files the emulators open through
+// newlib have the same (src/patches/newlib_fastseek_patch.diff).
+//
+// A file with a map can't grow, so the map goes before it would.
+
+#define FAST_SEEK_MIN_SIZE (1024 * 1024)
+
+static void drop_map(sd_file *f) {
+#if FF_USE_FASTSEEK
+  free(f->fil.cltbl);
+  f->fil.cltbl = NULL;
+#endif
+  f->may_map = 0;
+}
+
+// Without memory for the map, or if the chain can't be read, seeks go on
+// as they do without one.
+static void make_map(sd_file *f) {
+  f->may_map = 0;
+#if FF_USE_FASTSEEK
+  if (f_size(&f->fil) < FAST_SEEK_MIN_SIZE) {
+    return;
+  }
+  DWORD items = 64;  // room for 31 fragments
+  for (int attempt = 0; attempt < 2; attempt++) {
+    DWORD *map = malloc(items * sizeof(*map));
+    if (map == NULL) {
+      return;
+    }
+    map[0] = items;
+    f->fil.cltbl = map;
+    FRESULT fr = f_lseek(&f->fil, CREATE_LINKMAP);
+    if (fr == FR_OK) {
+      return;
+    }
+    items = map[0];  // too small: the size needed
+    f->fil.cltbl = NULL;
+    free(map);
+    if (fr != FR_NOT_ENOUGH_CORE) {
+      return;
+    }
+  }
+#endif
+}
+
 sd_file *sd_open(const char *path, int mode) {
   char p[FAT_PATH_LEN];
   if (fat_path(path, p, sizeof(p)) != 0) {
@@ -79,6 +130,7 @@ sd_file *sd_open(const char *path, int mode) {
   if (f == NULL) {
     return NULL;
   }
+  f->may_map = mode == SD_READ || mode == SD_UPDATE;
   BYTE fa = FA_READ;
   if (mode == SD_WRITE) {
     fa = FA_WRITE | FA_CREATE_ALWAYS;
@@ -103,6 +155,9 @@ int sd_read(sd_file *f, void *buf, unsigned len, unsigned *got) {
 
 int sd_write(sd_file *f, const void *buf, unsigned len) {
   UINT n = 0;
+  if (f_tell(&f->fil) + (uint64_t)len > f_size(&f->fil)) {
+    drop_map(f);
+  }
   FRESULT fr = f_write(&f->fil, buf, len, &n);
   if (fr != FR_OK) {
     return result(fr);
@@ -110,16 +165,22 @@ int sd_write(sd_file *f, const void *buf, unsigned len) {
   return n == len ? SD_OK : SD_ERROR;  // a short write: the card is full
 }
 
-int sd_seek(sd_file *f, uint32_t pos) {
-  return result(f_lseek(&f->fil, pos));
+int sd_seek(sd_file *f, uint64_t pos) {
+  if (pos > f_size(&f->fil)) {
+    drop_map(f);
+  } else if (f->may_map) {
+    make_map(f);
+  }
+  return result(f_lseek(&f->fil, (FSIZE_t)pos));
 }
 
-uint32_t sd_size(sd_file *f) { return (uint32_t)f_size(&f->fil); }
+uint64_t sd_size(sd_file *f) { return f_size(&f->fil); }
 
 int sd_sync(sd_file *f) { return result(f_sync(&f->fil)); }
 
 int sd_close(sd_file *f) {
   FRESULT fr = f_close(&f->fil);
+  drop_map(f);
   free(f);
   return result(fr);
 }

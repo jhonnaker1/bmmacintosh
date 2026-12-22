@@ -28,7 +28,8 @@
  *    %25), and read back.
  *  - FatFs removes a folder only when it is empty, without telling why it
  *    can't: a folder's helper folders (.finf and .rsrc) are removed first.
- *  - newlib has no utime(): src/port/posix_extra.c's (which does nothing).
+ *  - newlib has no utime(): src/port/posix_extra.c's. FAT keeps the dates
+ *    of 1980 to 2107, to two seconds; the Mac's others aren't set.
  */
 
 #include <sys/types.h>
@@ -194,7 +195,7 @@ static const ext2type e2t_translation[] = {
 	{".mid", FOURCC('M','I','D','I'), FOURCC('T','V','O','D')},
 	{".midi", FOURCC('M','I','D','I'), FOURCC('T','V','O','D')},
 	{".mp2", FOURCC('M','P','G',' '), FOURCC('T','V','O','D')},
-	{".mp3", FOURCC('M','P','G',' '), FOURCC('T','V','O','D')},
+	{".mp3", FOURCC('M','P','E','G'), FOURCC('T','V','O','D')},
 	{".wav", FOURCC('W','A','V','E'), FOURCC('T','V','O','D')},
 	{".bmp", FOURCC('B','M','P','f'), FOURCC('o','g','l','e')},
 	{".gif", FOURCC('G','I','F','f'), FOURCC('o','g','l','e')},

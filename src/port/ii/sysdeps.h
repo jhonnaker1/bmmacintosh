@@ -6,8 +6,8 @@
  * (circle-newlib, 64-bit) and for the PC simulator (tools/hostsim), which
  * build the same code.
  *
- * The CPU is the UAE core Basilisk II uses on ARM (uae_cpu_2021), which
- * only has direct addressing: a Mac address plus a constant (MEMBaseDiff)
+ * The CPU is Basilisk II's UAE core (uae_cpu), built here with direct
+ * addressing: a Mac address plus a constant (MEMBaseDiff)
  * is the host address. The Mac's RAM, its ROM and the frame buffer are one
  * block of host memory (main.cpp). Real addressing, the Mac's addresses
  * being the host's, would need the Mac's RAM at host address 0, where the

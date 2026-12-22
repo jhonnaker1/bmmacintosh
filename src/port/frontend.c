@@ -25,6 +25,7 @@
 #include "../host.h"
 #include "bmmac.h"
 #include "osd.h"
+#include "screen_capture.h"
 
 /* ---- Settings ------------------------------------------------------------- */
 
@@ -541,6 +542,7 @@ static int draw_disk_light(int w, int h)
 /* ---- Input ------------------------------------------------------------------- */
 
 static int menu_requested;
+static int shift_keys;    /* held: 1 the left one, 2 the right one */
 static int pad_last[HOST_PADS];
 
 static void request_power_key(void);
@@ -557,9 +559,15 @@ static void keyboard(void)
 			continue;
 		}
 		if (usage == KEY_MENU) {
-			if (pressed)
+			if (pressed && shift_keys != 0)
+				bmmac_capture_key();
+			else if (pressed)
 				menu_requested = TRUE;
 			continue;
+		}
+		if (usage == USAGE_LSHIFT || usage == USAGE_RSHIFT) {
+			int key = usage == USAGE_LSHIFT ? 1 : 2;
+			shift_keys = pressed ? shift_keys | key : shift_keys & ~key;
 		}
 		code = bmmac_mac_keycode(usage);
 		if (code >= 0)
@@ -710,6 +718,7 @@ void bmmac_idle(void)
 		emu_sync_disks();
 		sync_files();
 	}
+	bmmac_do_captures();
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -796,8 +805,10 @@ void bmmac_frame(void)
 
 	keyboard();
 	mouse_and_pads();
+	bmmac_do_captures();
 	if (menu_requested) {
 		menu_requested = FALSE;
+		shift_keys = 0;
 		emu_release_keys();
 		bmmac_menu();
 		apply_view();

@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.4.0 – 2026-12-22
+
+From BMAtariST, BMNeXT, BMDOS and BMAmiga, and newer Basilisk II and
+SheepShaver. The three Macs run on a Pi 5; screen captures were tried in
+the PC simulator only.
+
+- Basilisk II and SheepShaver updated to kanjitalk755's macemu of
+  2026-12-20 (`98321066`). The Mac II has another 68k core: upstream
+  dropped the one it had on ARM for the one it uses everywhere else. In the
+  PC simulator it is 10 to 25% faster, and System 7.0 to Mac OS 8.1 start
+  to the same pictures as before
+- The Mac II's floating point is upstream's "ieee" emulation. It has the
+  68040's single and double precision instructions (FSADD, FDMUL and so on:
+  most were illegal instructions before), rounds FINT and FINTRZ of any size and
+  sets the inexact flag, which the Quadra's ROM needs for x^y
+- Fixed in that core, in copies made while building
+  (`src/patches/basilisk_cpu_patch.diff`): CAS2 stored both values at the
+  first address, CAS.B and CAS.W overwrote the whole register, MOVES
+  mistook its next instruction, bit fields in a register didn't wrap, and
+  FSCALE gave wrong numbers. `tools/hostsim/cpu_test.cpp` checks them
+- The Mac Plus's pointer no longer trails the mouse: umac gave the Mac one
+  step of it every 5 ms (three pixels a frame), so the pointer moved on
+  after the mouse had stopped, lost part of fast movements, and was too slow
+  for the Mouse control panel's speeds to matter. The Mac now has all of a
+  frame's movement before it draws the pointer
+- Files over 2 GB in the shared folder no longer show the Mac a negative
+  size (macemu)
+- Screen captures: Shift+F12, or **Take Screen Capture** in the web UI,
+  saves the Mac's screen as a numbered PNG in the card's `screencaptures`
+  folder, at its own size and in its own colours. The web UI's new **Screen
+  Captures** page lists them or shows them as a gallery, to view, download
+  and delete (from BMAtariST and BMA800XL 2.0)
+- Pi 4 and 5: a frame that is a little late for the display is shown at the
+  next refresh without waiting for another one, so frames that take
+  slightly too long no longer halve the frame rate. There are three picture
+  buffers instead of two (two on the Pi 5 where three don't fit in the
+  firmware's framebuffer) and three display lists (from BMAtariST, after
+  BMDOS)
+- Changing a Wi-Fi setting in the menu keeps a Wi-Fi key of 64 hex digits
+  (it was cut to 63 and put in quotes, which broke Wi-Fi) and a password
+  with a " in it
+- Requests to the firmware from two cores can't mix up their answers, such
+  as the Pi 5's fan reading a wrong temperature (in Circle since)
+- Files in the Mac II's and Power Mac's shared folder have their dates: the
+  Mac saw 1970 for all of them, and setting a date did nothing. FAT keeps
+  the modification date; creation dates still aren't shown
+- Faster seeking in big disk images (FatFs's fast seek): a seek back
+  followed the file's cluster chain from its start, reading the card each
+  time. The Mac Plus's disk has it from circle-newlib, the Mac II's and
+  Power Mac's from `src/sdcard/sd_fs_fatfs.c`
+- USB sticks can be exFAT, as those over 32 GB are sold. The SD card is
+  still FAT32. A disk image over 4 GB, which exFAT allows, is refused, and
+  the web UI shows and downloads such files whole
+- USB receivers whose mouse was found but didn't move, for having a
+  vendor-specific part before it (the Geezer 2.4G set): Circle's mouse
+  driver took that for the mouse. Unconfirmed: nobody has tried it on such
+  a receiver yet
+- `tools/sdfs`: PC tests of the SD card's file access on Circle's own
+  FatFs, on FAT32 and exFAT
+
 ## 0.3.1 – 2026-11-20
 
 - The CRT effect on a display taller than 1080 lines (issue #2): the Pi 4

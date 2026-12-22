@@ -81,15 +81,16 @@ GEN := $(BUILD)/gen
 
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/frontend.o src/port/keymap.o src/port/menu.o src/port/machine.o \
-       src/port/osd.o src/port/roms.o src/port/posix_extra.o src/port/fswrap.o \
+       src/port/osd.o src/port/roms.o src/port/screen_capture.o src/port/posix_extra.o src/port/fswrap.o \
        src/port/bigalloc.o src/port/bigalloc_size.o \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
        src/webui/webui_machine.o src/webui/webui_assets.o \
        src/sdcard/sd_fs_fatfs.o src/sdcard/sd_fs_file.o
 
-# zlib's inflate, for MAME's zipped ROM sets (src/port/roms.c).
-ZLIB_SRCS = adler32.c crc32.c inffast.c inflate.c inftrees.c zutil.c
+# zlib, for MAME's zipped ROM sets (src/port/roms.c) and the screen captures'
+# PNGs (src/port/screen_capture.c).
+ZLIB_SRCS = adler32.c compress.c crc32.c deflate.c inffast.c inflate.c inftrees.c trees.c zutil.c
 ZLIB_CFLAGS = -DHAVE_UNISTD_H -DHAVE_STDARG_H -w
 ZLIB_OBJS := $(addprefix $(BUILD)/zlib/,$(ZLIB_SRCS:.c=.o))
 
@@ -111,6 +112,7 @@ else ifeq ($(EMU),ii)
 include src/port/ii/basilisk.mk
 EMU_OBJS := $(addprefix $(BUILD)/b2/,$(B2_CORE_SRCS:.cpp=.o)) \
             $(addprefix $(GEN)/b2/,$(B2_GEN_SRCS:.cpp=.o)) \
+            $(GEN)/b2/fpu_ieee.o \
             $(foreach n,$(B2_CPUEMU_PARTS),$(GEN)/b2/cpuemu$(n).o) \
             $(addprefix $(BUILD)/slirp/,$(B2_SLIRP_SRCS:.c=.o)) \
             $(addprefix $(BUILD)/slirp/,$(B2_SLIRP_PORT_SRCS:.c=.o))
@@ -173,7 +175,7 @@ VERSION_DEFINES = -DBMMAC_VERSION=\"$(BMMAC_VERSION)\" -DBMMAC_GIT=\"$(BMMAC_GIT
 CFLAGS += $(VERSION_DEFINES)
 CPPFLAGS += $(VERSION_DEFINES)
 
-src/port/roms.o src/port/roms.d: CFLAGS += -I $(ZLIB)
+src/port/roms.o src/port/roms.d src/port/screen_capture.o src/port/screen_capture.d: CFLAGS += -I $(ZLIB)
 
 $(BUILD)/zlib/%.o: $(ZLIB)/%.c
 	@mkdir -p $(dir $@)
@@ -254,26 +256,43 @@ $(addprefix src/port/ii/,$(B2_PORT_SRCS:.cpp=.o)): $(GEN)/b2/cputbl.h
 HOSTCC ?= cc
 HOSTCXX ?= c++
 
-$(GEN)/b2/build68k: $(B2)/$(B2_UAE)/build68k.c
+# (basilisk.mk: a build folder from before a change of core starts again.)
+$(GEN)/b2/build68k: $(B2)/uae_cpu/build68k.c src/port/ii/basilisk.mk
 	@mkdir -p $(GEN)/b2
 	@echo "  HOSTCC $@"
 	@$(HOSTCC) $(B2_INCLUDES) -o $@ $<
 
-$(GEN)/b2/cpudefs.cpp: $(GEN)/b2/build68k $(B2)/$(B2_UAE)/table68k
+$(GEN)/b2/cpudefs.cpp: $(GEN)/b2/build68k $(B2)/uae_cpu/table68k
 	@echo "  GEN   $@"
-	@$(GEN)/b2/build68k < $(B2)/$(B2_UAE)/table68k > $@
+	@$(GEN)/b2/build68k < $(B2)/uae_cpu/table68k > $@
 
-$(GEN)/b2/gencpu: $(GEN)/b2/cpudefs.cpp $(B2)/$(B2_UAE)/gencpu.c $(B2)/$(B2_UAE)/readcpu.cpp
+# The CPU core's files that BMMacintosh fixes, copied and patched.
+B2_PATCHED := $(GEN)/b2/patched
+$(B2_PATCHED)/done: $(addprefix $(B2)/,$(B2_PATCHED_SRCS)) $(B2_CPU_PATCH)
+	@echo "  PATCH $(B2_PATCHED_SRCS)"
+	@mkdir -p $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu
+	@for f in $(B2_PATCHED_SRCS); do \
+	    cp "$(B2)/$$f" "$(B2_PATCHED)/BasiliskII/src/$$f" || exit 1; done
+	@patch -s -p1 -d $(B2_PATCHED) < $(B2_CPU_PATCH)
+	@touch $@
+
+$(GEN)/b2/gencpu: $(GEN)/b2/cpudefs.cpp $(B2_PATCHED)/done $(B2)/uae_cpu/readcpu.cpp
 	@echo "  HOSTCXX $@"
+	@$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN)/b2 -w -c -o $(GEN)/b2/gencpu.o \
+	    -x c $(B2_PATCHED)/BasiliskII/src/uae_cpu/gencpu.c
 	@$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN)/b2 -w -o $@ \
-	    -x c++ $(B2)/$(B2_UAE)/gencpu.c $(B2)/$(B2_UAE)/readcpu.cpp $(GEN)/b2/cpudefs.cpp
+	    $(GEN)/b2/gencpu.o $(B2)/uae_cpu/readcpu.cpp $(GEN)/b2/cpudefs.cpp
+
+$(GEN)/b2/fpu_ieee.o: $(B2_PATCHED)/done $(GEN)/b2/cputbl.h src/port/ii/sysdeps.h
+	@echo "  CPP   $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu/fpu_ieee.cpp"
+	@$(CPP) $(B2_FLAGS) -c -o $@ $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu/fpu_ieee.cpp
 
 # gencpu writes into the current folder.
 $(GEN)/b2/cpuemu.cpp: $(GEN)/b2/gencpu
 	@echo "  GEN   $(GEN)/b2/cpuemu.cpp"
 	@cd $(GEN)/b2 && ./gencpu
 
-$(GEN)/b2/cpustbl.cpp $(GEN)/b2/cpufunctbl.cpp $(GEN)/b2/cputbl.h: $(GEN)/b2/cpuemu.cpp
+$(GEN)/b2/cpustbl.cpp $(GEN)/b2/cputbl.h: $(GEN)/b2/cpuemu.cpp
 
 # Static pattern rules: Circle's own %.o: %.cpp (Rules.mk) would otherwise
 # be used for these, which are .cpp files next to their .o (make 3.81,
@@ -339,7 +358,7 @@ $(UMAC_GEN_OBJS): $(GEN)/umac/%.o: $(GEN)/umac/%.c
 
 $(BUILD)/umac/main.o: UMAC_FLAGS += $(UMAC_MAIN_CFLAGS)
 
-$(BUILD)/umac/%.o: $(UMAC)/src/%.c $(GEN)/umac/m68kops.h src/port/plus/sonydrv.h
+$(BUILD)/umac/%.o: $(UMAC)/src/%.c $(GEN)/umac/m68kops.h src/port/plus/sonydrv.h src/port/plus/umac.mk
 	@mkdir -p $(dir $@)
 	@echo "  CC    $<"
 	@$(CC) $(UMAC_FLAGS) -c -o $@ $<

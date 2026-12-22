@@ -1,10 +1,11 @@
 #
 # basilisk.mk - the Basilisk II sources the Mac II kernel builds.
 #
-# They come unmodified from the third_party/macemu submodule
-# (kanjitalk755's macemu, BasiliskII/src): the emulator's portable part
-# with the CPU core it uses on ARM (uae_cpu_2021: the UAE 68040 with
-# direct addressing, the "uae" FPU, no JIT), the dummy serial, SCSI and
+# They come from the third_party/macemu submodule (kanjitalk755's macemu,
+# BasiliskII/src), which stays as it is: the emulator's portable part with
+# its CPU core (uae_cpu: the UAE 68040 with direct addressing, no JIT) and
+# the "ieee" FPU, both fixed in copies made while building (B2_CPU_PATCH,
+# see src/patches/README.md), the dummy serial, SCSI and
 # clipboard drivers, and slirp for the network (B2_SLIRP_SRCS, with
 # src/port/ii/slirp/config.h). Not the Unix, SDL or other front ends or
 # the JIT; src/port/ii/ is BMMacintosh's front end (B2_PORT_SRCS), with its
@@ -50,25 +51,19 @@ B2_CORE_SRCS = \
 	dummy/serial_dummy.cpp \
 	dummy/scsi_dummy.cpp \
 	dummy/prefs_editor_dummy.cpp \
-	$(B2_UAE)/basilisk_glue.cpp \
-	$(B2_UAE)/newcpu.cpp \
-	$(B2_UAE)/readcpu.cpp \
-	$(B2_UAE)/fpu/fpu_uae.cpp
+	uae_cpu/basilisk_glue.cpp \
+	uae_cpu/newcpu.cpp \
+	uae_cpu/readcpu.cpp \
+	uae_cpu/memory.cpp
 
-# The CPU core: uae_cpu_2021 (as Basilisk II's build has it on ARM), or
-# uae_cpu, the older one.
-B2_UAE ?= uae_cpu_2021
+# The two files of the CPU core that src/patches/basilisk_cpu_patch.diff
+# changes: gencpu, which writes the opcode handlers, and the FPU. The
+# makefiles copy them and apply it.
+B2_CPU_PATCH := $(SRCROOT)src/patches/basilisk_cpu_patch.diff
+B2_PATCHED_SRCS = uae_cpu/gencpu.c uae_cpu/fpu/fpu_ieee.cpp
 
-# Written by build68k (cpudefs.cpp) and gencpu (the rest).
-ifeq ($(B2_UAE),uae_cpu_2021)
-B2_CORE_SRCS += $(B2_UAE)/memory.cpp
-B2_GEN_SRCS = cpudefs.cpp cpustbl.cpp cpufunctbl.cpp
-B2_UAE_DEFINES = -DUPDATE_UAE
-else
-B2_CORE_SRCS += $(B2_UAE)/memory.cpp
+# Written by build68k (cpudefs.cpp) and gencpu (cpustbl.cpp, cpuemu.cpp).
 B2_GEN_SRCS = cpudefs.cpp cpustbl.cpp
-B2_UAE_DEFINES =
-endif
 B2_CPUEMU_PARTS = 1 2 3 4 5 6 7 8
 
 B2_PORT_SRCS = \
@@ -93,8 +88,9 @@ B2_SLIRP_CFLAGS = -w -fno-strict-aliasing -I $(SRCROOT)src/port/ii/slirp -I $(B2
 # network is up.
 B2_SLIRP_PORT_SRCS = slirp_start.c
 
-# Basilisk II's options for ARM (Unix/configure.ac): the newer UAE core
-# (UPDATE_UAE) and its FPU. Its sources aren't all warning free: -w.
-B2_DEFINES = $(B2_UAE_DEFINES) -DFPU_UAE
-B2_INCLUDES = -I $(SRCROOT)src/port/ii -I $(B2)/$(B2_UAE) -I $(B2)/include
+# The FPU: "ieee", with the 68k's 80-bit registers kept as doubles. Upstream
+# uses its "mpfr" one on ARM, which has all 80 bits but needs the GMP and
+# MPFR libraries. Its sources aren't all warning free: -w.
+B2_DEFINES = -DFPU_IEEE
+B2_INCLUDES = -I $(SRCROOT)src/port/ii -I $(B2)/uae_cpu -I $(B2)/include
 B2_CXXFLAGS = -std=gnu++14 -w $(B2_DEFINES)

@@ -77,9 +77,9 @@ rebooted from there, without touching the SD card.
 ## The individual steps
 
 1. `./clean_all.sh` cleans everything, including the third party builds,
-   and resets Circle to its pinned revision.
+   and resets Circle and circle-newlib to their pinned revisions.
 2. `./make_all.sh [pi0|pi2|pi3|pi4|pi5] [--skip-patches]` applies `src/patches/` to
-   Circle, builds circle-stdlib (Circle and newlib) and the Circle addons
+   Circle and circle-newlib, builds circle-stdlib (Circle and newlib) and the Circle addons
    for one board (pi3 if none is given), then the board's kernels:
    `macplus8-32.img` for pi3, `macplus7.img` for pi2, `macplus.img` for pi0
    (Circle's Raspberry Pi 1), `macplus8-rpi4.img` and `macii8-rpi4.img`
@@ -167,10 +167,17 @@ does: it repeats the Macs' restarts a thousand times against a heap that
 loses big blocks as Circle's does, and checks the memory used stops
 growing.
 
+`tools/sdfs` tests `src/sdcard/sd_fs_fatfs.c`, the file access the Mac
+II's and Power Mac's disk images and the web UI use on the Pi, on Circle's
+own FatFs, patched as the kernels' is: a fragmented disk image on FAT32 and
+exFAT disks read, written and made longer, seeks in it that don't read the
+disk, and an exFAT file over 4 GB.
+
 ```
 tools/pi4scaler/run_tests.sh
 tools/pi4kms/run_tests.sh
 tools/bigalloc/run_tests.sh
+tools/sdfs/run_tests.sh
 ```
 
 `tools/qemu/run_qemu.sh` starts a Pi 4 kernel in QEMU's `raspi4b` (`brew
@@ -215,7 +222,7 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/port/plus/`             | umac's front end (`main_plus.c`) and `umac.mk` |
 | `src/port/fswrap.c`          | `stat()` of the SD card's root, which FatFs can't do (`--wrap=stat`) |
 | `src/port/posix_extra.c`     | rmdir(), utime(), access(), creat() for newlib (ExtFS) |
-| `src/patches/`               | Changes applied to Circle by `make_all.sh`  |
+| `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
 | `sdcard/`                    | Files for the SD card                       |
 | `third_party/macemu`         | Basilisk II (submodule)                     |
 | `third_party/umac`           | umac and Musashi (submodule)                |
