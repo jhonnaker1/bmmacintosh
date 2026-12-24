@@ -369,6 +369,8 @@ if [ -n "${BMMAC_PPC_ROM:-}" ] && [ -f "$BMMAC_PPC_ROM" ] && [ -n "${BMMAC_PPC_D
     check_log ppcboot "netprobe: DHCP offer of 10\.0\.2\.1[0-9]" "slirp's DHCP answers"
     check_log ppcboot "netprobe: DNS answer" "slirp's DNS answers"
     finder ppcboot a
+    check_log ppcboot "disk: waited .* reads, [0-9]+ KB" "the log times the disk"
+    check_log ppcboot "disk: waited .* shared folder calls" "and the shared folder"
     differ ppcboot a b
     is_capture ppcboot 000001-power-mac b
 else
@@ -558,6 +560,8 @@ if [ -n "${BMMAC_II_DISK:-}" ] && [ -f "$BMMAC_II_DISK" ]; then
     printf 'disk %s\n' "$OUT/iisystem/system.hda" > "$OUT/iisystem/macii.prefs"
     run "$II" iisystem 60 "" "1 key $LSHIFT 1\n2400 key $LSHIFT 0\n3600 shot a.ppm\n3601 quit\n"
     finder iisystem a
+    check_log iisystem "disk: waited .* reads, [0-9]+ KB" "the log times the disk"
+    check_log iisystem "disk: waited .* shared folder calls" "and the shared folder"
     if [ -d "$OUT/iisystem/shared/.finf" ]; then
         pass "iisystem: the Mac uses the SD card's shared folder (ExtFS)"
     else
@@ -667,6 +671,7 @@ if [ -n "${BMMAC_PLUS_DISK:-}" ] && [ -f "$BMMAC_PLUS_DISK" ]; then
     copy_disk "$BMMAC_PLUS_DISK" "$OUT/plussystem/system.dsk"
     run "$PLUS" plussystem 60 "plus_disk=$OUT/plussystem/system.dsk" '2400 shot a.ppm\n2401 quit\n'
     finder plussystem a
+    check_log plussystem "disk: waited .* reads, [0-9]+ KB" "the log times the disk"
     if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); sys.exit(not (len(d) == 24 and d[0] == 0xa8))" \
            "$OUT/plussystem/macplus.pram" 2>/dev/null; then
         pass "plussystem: the clock chip's parameter RAM is kept in macplus.pram"

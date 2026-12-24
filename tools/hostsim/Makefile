@@ -37,7 +37,6 @@ COMMON_OBJS := $(addprefix $(OUT)/port/,$(COMMON_SRCS:.c=.o)) \
 
 B2_OBJS := $(addprefix $(OUT)/b2/,$(B2_CORE_SRCS:.cpp=.o)) \
            $(addprefix $(GEN)/,$(B2_GEN_SRCS:.cpp=.o)) \
-           $(GEN)/fpu_ieee.o \
            $(foreach n,$(B2_CPUEMU_PARTS),$(GEN)/cpuemu$(n).o) \
            $(addprefix $(OUT)/port/ii/,$(B2_PORT_SRCS:.cpp=.o)) \
            $(addprefix $(OUT)/slirp/,$(B2_SLIRP_SRCS:.c=.o)) \
@@ -73,10 +72,10 @@ $(OUT)/macii_sim: $(COMMON_OBJS) $(B2_OBJS)
 	$(CXX) -o $@ $^ -lm
 
 # The CPU core by itself.
-$(OUT)/cpu_test: $(OUT)/cpu_test.o $(GEN)/fpu_ieee.o \
+$(OUT)/cpu_test: $(OUT)/cpu_test.o \
                  $(addprefix $(GEN)/,$(B2_GEN_SRCS:.cpp=.o)) \
                  $(foreach n,$(B2_CPUEMU_PARTS),$(GEN)/cpuemu$(n).o) \
-                 $(addprefix $(OUT)/b2/uae_cpu/,basilisk_glue.o newcpu.o readcpu.o memory.o)
+                 $(addprefix $(OUT)/b2/uae_cpu/,basilisk_glue.o newcpu.o readcpu.o memory.o fpu/fpu_ieee.o)
 	$(CXX) -o $@ $^ -lm
 
 $(OUT)/cpu_test.o: cpu_test.cpp $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
@@ -97,6 +96,9 @@ $(PPC_OUT)/gen/ppc-execute-impl.cpp: $(SS)/kpx_cpu/src/cpu/ppc/ppc-decode.cpp $(
 
 $(PPC_OUT)/ss/kpx_cpu/src/cpu/ppc/ppc-execute.o: $(PPC_OUT)/gen/ppc-execute-impl.cpp $(ROOT)/src/port/ppc/limit_log.h
 $(PPC_OUT)/ss/kpx_cpu/src/cpu/ppc/ppc-execute.o: SS_FLAGS += -include $(ROOT)/src/port/ppc/limit_log.h
+
+$(PPC_OUT)/ss/emul_op.o: SS_FLAGS += $(B2_EMUL_OP_CFLAGS)
+$(PPC_OUT)/ss/emul_op.o: $(ROOT)/src/port/ii/basilisk.mk
 
 $(PPC_OUT)/ss/%.o: $(SS)/%.cpp
 	@mkdir -p $(dir $@)
@@ -124,23 +126,11 @@ $(GEN)/build68k: $(B2)/uae_cpu/build68k.c $(ROOT)/src/port/ii/basilisk.mk
 $(GEN)/cpudefs.cpp: $(GEN)/build68k $(B2)/uae_cpu/table68k
 	$(GEN)/build68k < $(B2)/uae_cpu/table68k > $@
 
-# The CPU core's files that BMMacintosh fixes, copied and patched.
-B2_PATCHED := $(GEN)/patched
-$(B2_PATCHED)/done: $(addprefix $(B2)/,$(B2_PATCHED_SRCS)) $(B2_CPU_PATCH)
-	mkdir -p $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu
-	for f in $(B2_PATCHED_SRCS); do \
-	    cp "$(B2)/$$f" "$(B2_PATCHED)/BasiliskII/src/$$f" || exit 1; done
-	patch -s -p1 -d $(B2_PATCHED) < $(B2_CPU_PATCH)
-	touch $@
-
-$(GEN)/gencpu: $(GEN)/cpudefs.cpp $(B2_PATCHED)/done $(B2)/uae_cpu/readcpu.cpp
+$(GEN)/gencpu: $(GEN)/cpudefs.cpp $(B2)/uae_cpu/gencpu.c $(B2)/uae_cpu/readcpu.cpp
 	$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN) -w -c -o $(GEN)/gencpu.o \
-	    -x c $(B2_PATCHED)/BasiliskII/src/uae_cpu/gencpu.c
+	    -x c $(B2)/uae_cpu/gencpu.c
 	$(HOSTCXX) $(B2_DEFINES) $(B2_INCLUDES) -I $(GEN) -w -o $@ \
 	    $(GEN)/gencpu.o $(B2)/uae_cpu/readcpu.cpp $(GEN)/cpudefs.cpp
-
-$(GEN)/fpu_ieee.o: $(B2_PATCHED)/done $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
-	$(CXX) $(B2_FLAGS) -c -o $@ $(B2_PATCHED)/BasiliskII/src/uae_cpu/fpu/fpu_ieee.cpp
 
 # gencpu writes into the current folder.
 $(GEN)/cpuemu.cpp: $(GEN)/gencpu
@@ -153,6 +143,9 @@ $(GEN)/cpuemu%.o: $(GEN)/cpuemu.cpp $(ROOT)/src/port/ii/sysdeps.h
 
 $(GEN)/%.o: $(GEN)/%.cpp $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
 	@$(CXX) $(B2_FLAGS) -c -o $@ $<
+
+$(OUT)/b2/emul_op.o: B2_FLAGS += $(B2_EMUL_OP_CFLAGS)
+$(OUT)/b2/emul_op.o: $(ROOT)/src/port/ii/basilisk.mk
 
 $(OUT)/b2/%.o: $(B2)/%.cpp $(GEN)/cputbl.h $(ROOT)/src/port/ii/sysdeps.h
 	@mkdir -p $(dir $@)

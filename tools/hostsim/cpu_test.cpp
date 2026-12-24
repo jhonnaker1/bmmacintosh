@@ -1,7 +1,7 @@
 /*
  * cpu_test.cpp - checks the Mac II's 68k instructions that Basilisk II's
- * CPU core gets wrong without src/patches/basilisk_cpu_patch.diff, with the
- * results Motorola's M68000 Family Programmer's Reference Manual gives.
+ * CPU core got wrong before macemu f86d477a, with the results Motorola's
+ * M68000 Family Programmer's Reference Manual gives.
  * Needs no ROM. run_tests.sh runs it; ./build/cpu_test prints what fails.
  *
  * BMMacintosh is free software under the GNU GPL version 3 or later.
@@ -174,6 +174,9 @@ static void floats(void)
 	check_fpu("FSCALE -3 by -1.9", fop(0x26, -1.9, -3), -1.5);
 	check_fpu("FSCALE 1 by 2000", fop(0x26, 2000, 1), INFINITY);
 	check_fpu("FSCALE 1 by -2000", fop(0x26, -2000, 1), 0);
+	check_fpu("FSCALE 1.5 by 16384", fop(0x26, 16384, 1.5), INFINITY);
+	check_fpu("FSCALE 1 by 1e10", fop(0x26, 1e10, 1), INFINITY);
+	check_fpu("FSCALE 1 by -1e10", fop(0x26, -1e10, 1), 0);
 	check_fpu("FINT 2.5", fop(0x01, 2.5, 0), 2);
 	check("FINT 2.5, inexact", d(7) & 0x208, 0x208);
 	check_fpu("FINT -1.5", fop(0x01, -1.5, 0), -2);

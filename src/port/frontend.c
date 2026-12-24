@@ -519,6 +519,68 @@ void bmmac_disk_accessed(void)
 	disk_used_at = host_time();
 }
 
+/* Every 10 s in the log, if a disk or the shared folder was used: how long
+   the Mac waited for it. The whole Mac stands still meanwhile, as the card
+   is read and written on the emulator's core. */
+#define DISK_BLOCK 512
+#define DISK_SLOW  0.050    /* a wait this long is counted by itself */
+
+static struct disk_waits {
+	unsigned long count, blocks, slow;     /* blocks: of one block only */
+	unsigned long long bytes;
+	double total, block_total, longest;
+} disk_waits[DISK_WAITS];
+
+void bmmac_disk_waited(int kind, unsigned long bytes, double start)
+{
+	struct disk_waits *d = &disk_waits[kind];
+	double took = host_time() - start;
+	d->count++;
+	d->bytes += bytes;
+	d->total += took;
+	if (took > d->longest)
+		d->longest = took;
+	if (took >= DISK_SLOW)
+		d->slow++;
+	if (kind != DISK_SHARED && bytes <= DISK_BLOCK) {
+		d->blocks++;
+		d->block_total += took;
+	}
+}
+
+static void disk_report(void)
+{
+	static const char *const names[DISK_WAITS] = { "reads", "writes", "shared folder calls" };
+	static double since;
+	double now = host_time(), span = now - since, total = 0.0;
+	char text[500];
+	int i, n = 0;
+	if (since != 0.0 && span < 10.0)
+		return;
+	if (since == 0.0)
+		span = now;
+	since = now;
+	text[0] = '\0';
+	for (i = 0; i < DISK_WAITS; i++) {
+		struct disk_waits *d = &disk_waits[i];
+		if (d->count == 0)
+			continue;
+		total += d->total;
+		n += snprintf(text + n, sizeof text - n, "%s%lu %s", n ? "; " : "", d->count, names[i]);
+		if (i != DISK_SHARED)
+			n += snprintf(text + n, sizeof text - n, ", %llu KB", d->bytes / 1024);
+		n += snprintf(text + n, sizeof text - n, ", %.0f ms", d->total * 1000.0);
+		if (i != DISK_SHARED)
+			n += snprintf(text + n, sizeof text - n, " (%lu of one block, %.0f ms)",
+			              d->blocks, d->block_total * 1000.0);
+		n += snprintf(text + n, sizeof text - n, ", longest %.1f ms, %lu over %.0f ms",
+		              d->longest * 1000.0, d->slow, DISK_SLOW * 1000.0);
+	}
+	if (n > 0)
+		printf("BMMacintosh: disk: waited %.0f ms of %.1f s: %s\n", total * 1000.0, span, text);
+	memset(disk_waits, 0, sizeof disk_waits);
+}
+
 /* The light: a small red square in the bottom right corner of the Mac's
    screen while a disk is used, and for a moment after. Returns TRUE if it
    drew (or has just stopped drawing). */
@@ -750,6 +812,11 @@ int bmmac_frame_due(void)
 static double last_second;
 static long frames, frames_at_second;
 
+unsigned long bmmac_frame_count(void)
+{
+	return frames;
+}
+
 int bmmac_speed_percent(void)
 {
 	return speed_percent;
@@ -828,6 +895,7 @@ void bmmac_frame(void)
 		sync_files();
 		show_network_address();
 		sound_report();
+		disk_report();
 	}
 	handle_requests();
 }

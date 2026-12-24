@@ -31,13 +31,4 @@ library), reset first in the same way.
 | `newlib_fastseek_patch.diff` | Fast seek for files of 1 MB or more opened as they are (the Mac Plus's disk image): their cluster map is made when they are opened, so a seek back no longer follows the cluster chain from the file's start, a read from the SD card for every 128 clusters. A file in fast seek mode can't grow, so the map is let go before a write or seek past its end, and before truncating. The Mac II's and Power Mac's images don't go through newlib: `src/sdcard/sd_fs_fatfs.c` does the same for them. |
 | `newlib_file_times_patch.diff` | File times: `stat()` and `fstat()` give a file's date (it was 0, 1970), and `utimes()` and `utimensat()` set it (they were stubs). For the dates of files in the shared folder (ExtFS). circle-newlib's own change (PR #3 and the fixes after it, up to 0bbfca780), with the few lines `libgloss/Makefile.in` needs instead of its regenerated build files; it can go when circle-newlib is updated. From BMAtariST. |
 
-## Basilisk II
-
-Not applied to the submodule: the `Makefile` (and `tools/hostsim/Makefile`)
-copies the two files it changes into the build folder and applies it there.
-
-| Patch | Description |
-| --- | --- |
-| `basilisk_cpu_patch.diff` | Fixes instructions of the Mac II's CPU core (`uae_cpu`), most of which the core macemu had for ARM until December 2026 (`uae_cpu_2021`) did right. In `gencpu.c`: CAS2 stored both values at the first address and loaded the wrong registers when it failed; CAS.B and CAS.W changed the whole of Dc; MOVES with a displacement or index read the wrong words and went on at the wrong address; bit fields in a data register didn't go on from bit 0 to bit 31, and BFINS took Z from the whole register; DIVx.L, TRAPcc and TRAPV put the wrong instruction address in the exception frame. In `fpu/fpu_ieee.cpp`: FSCALE used an extended's exponent on a double. `tools/hostsim/cpu_test.cpp` checks them; none has been sent upstream yet. |
-
-SheepShaver and umac are not patched; see `docs/UPDATING.md`.
+Basilisk II, SheepShaver and umac are not patched; see `docs/UPDATING.md`.

@@ -353,7 +353,8 @@ which the menu changes.
 BMMacintosh logs what it is doing, which helps when something doesn't work:
 the version, the CPU's clock speed, the display and sound set up, the ROMs
 found and the one used, the disk images opened, devices coming and going,
-network status, and the emulators' own messages. Choose where it goes with
+network status, how long the Mac waited for its disks and the shared folder
+(every 10 seconds they are used), and the emulators' own messages. Choose where it goes with
 `enable_logging` in `cmdline.txt`:
 
 - **Off** (the default, also when `enable_logging` isn't set): no log.

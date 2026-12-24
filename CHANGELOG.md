@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Basilisk II and SheepShaver updated to kanjitalk755's macemu of
+  2026-12-24 (`f86d477a`), which has BMMacintosh's fixes to the Mac II's 68k
+  core, so they are no longer patched in while building. New in it: FSCALE
+  by very large numbers
+- The log says every 10 seconds how long the Mac waited for its disks and
+  the shared folder (after BMNeXT and BMAmiga)
+
 ## 0.4.0 – 2026-12-22
 
 From BMAtariST, BMNeXT, BMDOS and BMAmiga, and newer Basilisk II and

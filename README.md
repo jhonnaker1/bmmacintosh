@@ -174,8 +174,7 @@ tools/mac_media.py         ROM files and disk images from MAME's
 
 Basilisk II, SheepShaver and umac are submodules, left as they are:
 everything specific to BMMacintosh is in `src/`. The 68k CPU cores are
-generated when they are built, as in their own builds; Basilisk II's gets
-some fixes on the way (`src/patches/basilisk_cpu_patch.diff`).
+generated when they are built, as in their own builds.
 
 ## Licence
 

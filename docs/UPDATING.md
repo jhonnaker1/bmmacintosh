@@ -10,7 +10,6 @@ maintained Basilisk II and SheepShaver. BMMacintosh builds
 | File | What it has to do with Basilisk II |
 |---|---|
 | `src/port/ii/basilisk.mk` | The Basilisk II sources compiled, and their options, from `BasiliskII/src/Unix/Makefile.in` and `configure.ac`, but with the `ieee` FPU (upstream's choice for ARM, `mpfr`, needs the GMP and MPFR libraries) |
-| `src/patches/basilisk_cpu_patch.diff` | Fixes to its CPU core, applied while building to copies of `gencpu.c` and `fpu_ieee.cpp` (see [`src/patches/README.md`](../src/patches/README.md)); the submodule stays as it is |
 | `src/port/ii/sysdeps.h` | Basilisk II's system definitions, which its configure writes for Unix (`src/Unix/sysdeps.h`): direct addressing, no VOSF or JIT, the memory accessors that keep the Mac inside its memory |
 | `src/port/ii/main_ii.cpp` | Its `main_unix.cpp`: memory, the ROM, `InitAll()`, `Start680x0()`, and the frame loop in `cpu_do_check_ticks()` |
 | `src/port/ii/video_ii.cpp`, `audio_ii.cpp`, `sys_ii.cpp`, `timer_ii.cpp`, `prefs_ii.cpp` | The platform functions Basilisk II calls (its `video_*.cpp`, `audio_*.cpp`, `sys_unix.cpp`, `timer_unix.cpp`, `prefs_unix.cpp`, `xpram_unix.cpp`) |
@@ -33,15 +32,15 @@ maintained Basilisk II and SheepShaver. BMMacintosh builds
    functions in `include/*.h` with `src/port/ii/` (a missing one shows
    when the simulator links). Compare `Unix/extfs_unix.cpp` with
    `src/port/ii/extfs_ii.cpp`.
-   If `basilisk_cpu_patch.diff` no longer applies, see which of its fixes
-   upstream has: `tools/hostsim/cpu_test.cpp`, which `run_tests.sh` runs,
-   checks each of them.
+   `tools/hostsim/cpu_test.cpp`, which `run_tests.sh` runs, checks the CPU
+   core's instructions that BMMacintosh had to fix before upstream did.
 3. Build and test on the PC first: `tools/hostsim/run_tests.sh` with your
    ROMs and disks (see [SIMULATOR.md](SIMULATOR.md)), and try some
    programs in the live simulator (`tools/hostsim/live.sh ii`). Then build
    the kernels (`./build_sdcard.sh`) and try them on a Pi.
-4. Update the commit in `docs/THIRD_PARTY.md` and
-   `sdcard/licenses/basilisk2.txt`, and commit.
+4. Update the commit in `docs/THIRD_PARTY.md`,
+   `sdcard/licenses/basilisk2.txt` and `sdcard/licenses/sheepshaver.txt`,
+   and commit.
 
 ## umac and Musashi
 

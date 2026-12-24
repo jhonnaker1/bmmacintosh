@@ -96,22 +96,26 @@ static uint32_t be32(const uint8_t *p)
 
 static int disk_read(void *ctx, uint8_t *data, unsigned int offset, unsigned int len)
 {
+	double start = host_time();
 	(void) ctx;
 	bmmac_disk_accessed();
 	if (disk == NULL || fseek(disk, disk_start + (long) offset, SEEK_SET) != 0
 	    || fread(data, 1, len, disk) != len)
 		return -1;
+	bmmac_disk_waited(DISK_READ, len, start);
 	return 0;
 }
 
 static int disk_write(void *ctx, uint8_t *data, unsigned int offset, unsigned int len)
 {
+	double start = host_time();
 	(void) ctx;
 	bmmac_disk_accessed();
 	if (disk == NULL || disk_read_only || fseek(disk, disk_start + (long) offset, SEEK_SET) != 0
 	    || fwrite(data, 1, len, disk) != len)
 		return -1;
 	disk_written = TRUE;
+	bmmac_disk_waited(DISK_WRITE, len, start);
 	return 0;
 }
 

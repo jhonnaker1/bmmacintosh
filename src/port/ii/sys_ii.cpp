@@ -32,6 +32,7 @@
 #include "sony.h"
 #include "cdrom.h"
 
+#include "../../host.h"
 #include "../bmmac.h"
 #include "ii.h"
 
@@ -289,10 +290,12 @@ size_t Sys_read(void *arg, void *buffer, loff_t offset, size_t length)
 	bm_file *f = (bm_file *) arg;
 	if (f == NULL || !has_disk(f))
 		return 0;
+	double start = host_time();
 	if (!image_seek(f, offset + f->start_byte))
 		return 0;
 	bmmac_disk_accessed();
 	ssize_t got = image_read(f, buffer, length);
+	bmmac_disk_waited(DISK_READ, got < 0 ? 0 : (unsigned long) got, start);
 	return got < 0 ? 0 : (size_t) got;
 }
 
@@ -301,10 +304,12 @@ size_t Sys_write(void *arg, void *buffer, loff_t offset, size_t length)
 	bm_file *f = (bm_file *) arg;
 	if (f == NULL || !has_disk(f) || f->read_only)
 		return 0;
+	double start = host_time();
 	if (!image_seek(f, offset + f->start_byte))
 		return 0;
 	bmmac_disk_accessed();
 	ssize_t put = image_write(f, buffer, length);
+	bmmac_disk_waited(DISK_WRITE, put < 0 ? 0 : (unsigned long) put, start);
 	return put < 0 ? 0 : (size_t) put;
 }
 

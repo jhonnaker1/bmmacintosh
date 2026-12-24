@@ -123,6 +123,13 @@ int bmmac_speed_percent(void);
 int bmmac_disk_activity(void);
 void bmmac_set_disk_activity(int on);
 void bmmac_disk_accessed(void);
+/* For the log's disk line: the Mac waited since START (host_time()) for
+   the SD card (or USB stick), for BYTES of a disk image read or written,
+   or for a call of the shared folder's (BYTES 0). */
+enum { DISK_READ, DISK_WRITE, DISK_SHARED, DISK_WAITS };
+void bmmac_disk_waited(int kind, unsigned long bytes, double start);
+/* Frames shown since the start. */
+unsigned long bmmac_frame_count(void);
 /* Settings in bmmac.cfg: on/off, and saving one (FALSE if it can't). */
 int bmmac_setting_on(const char *name, int default_value);
 int bmmac_save_setting(const char *name, const char *value);

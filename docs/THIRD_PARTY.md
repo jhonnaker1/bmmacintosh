@@ -6,9 +6,9 @@ The original copyright, license, and attribution notices supplied with these com
 
 ## Basilisk II
 
-BMMacintosh's Mac II kernels incorporate [Basilisk II](https://basilisk.cebix.net/), the 68k Macintosh emulator by Christian Bauer and others, under the GNU General Public License version 2 or (at your option) any later version. The version used is [kanjitalk755's macemu](https://github.com/kanjitalk755/macemu), the maintained one, at commit `98321066` (the `third_party/macemu` submodule), its `BasiliskII/src`.
+BMMacintosh's Mac II kernels incorporate [Basilisk II](https://basilisk.cebix.net/), the 68k Macintosh emulator by Christian Bauer and others, under the GNU General Public License version 2 or (at your option) any later version. The version used is [kanjitalk755's macemu](https://github.com/kanjitalk755/macemu), the maintained one, at commit `f86d477a` (the `third_party/macemu` submodule), its `BasiliskII/src`.
 
-Its 68040 CPU core (`uae_cpu`) is ARAnyM's, from UAE by Bernd Schmidt and others, with its floating point emulation (`fpu_ieee.cpp`), under the same licence. BMMacintosh fixes some of its instructions while building, in copies of `gencpu.c` and `fpu_ieee.cpp` (`src/patches/basilisk_cpu_patch.diff`). BMMacintosh's front end (`src/port/ii/`) follows Basilisk II's Unix front end (`src/Unix/`), and `src/port/ii/extfs_ii.cpp` is its `extfs_unix.cpp` changed for the SD card.
+Its 68040 CPU core (`uae_cpu`) is ARAnyM's, from UAE by Bernd Schmidt and others, with its floating point emulation (`fpu_ieee.cpp`), under the same licence. BMMacintosh's front end (`src/port/ii/`) follows Basilisk II's Unix front end (`src/Unix/`), and `src/port/ii/extfs_ii.cpp` is its `extfs_unix.cpp` changed for the SD card.
 
 The Mac II's network is Basilisk II's copy of slirp (`BasiliskII/src/slirp`), by Danny Gasparovski, with TCP/IP code from 4.4BSD by the Regents of the University of California and changes from QEMU by Fabrice Bellard and Magnus Damm: under slirp's own two-clause licence, the University of California's three-clause BSD licence and the MIT licence. BMMacintosh compiles it unmodified, with its own `config.h` (`src/port/ii/slirp/`) and, on the Pi, its own sockets on Circle's (`src/slirp_sockets.cpp`). Its notices are in [`sdcard/licenses/slirp.txt`](../sdcard/licenses/slirp.txt).
 

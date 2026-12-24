@@ -28,6 +28,7 @@
  *    %25), and read back.
  *  - FatFs removes a folder only when it is empty, without telling why it
  *    can't: a folder's helper folders (.finf and .rsrc) are removed first.
+ *  - Its calls are timed for the log (bmmac_ExtFSHFS()).
  *  - newlib has no utime(): src/port/posix_extra.c's. FAT keeps the dates
  *    of 1980 to 2107, to two seconds; the Mac's others aren't set.
  */
@@ -48,6 +49,9 @@ extern "C" int utime(const char *path, const struct utimbuf *times);
 #include "macos_util.h"
 #include "extfs.h"
 #include "extfs_defs.h"
+
+#include "../../host.h"
+#include "../bmmac.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -454,4 +458,20 @@ const char *macroman_to_host_encoding(const char *filename)
 	}
 	name[n] = 0;
 	return name;
+}
+
+/*
+ *  ExtFS's file system calls, timed for the log: emul_op.cpp is compiled
+ *  with ExtFSHFS named as this (basilisk.mk, B2_EMUL_OP_CFLAGS). A call can
+ *  run 68k code, and a frame in it, whose time isn't the card's.
+ */
+
+int16 bmmac_ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 globalsPtr, int16 fsid)
+{
+	unsigned long frame = bmmac_frame_count();
+	double start = host_time();
+	int16 result = ExtFSHFS(vcb, selectCode, paramBlock, globalsPtr, fsid);
+	if (bmmac_frame_count() == frame)
+		bmmac_disk_waited(DISK_SHARED, 0, start);
+	return result;
 }
