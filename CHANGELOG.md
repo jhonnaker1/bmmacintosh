@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 – 2026-12-24
+
+Tested on a Pi 5 with all three Macs.
 
 - Basilisk II and SheepShaver updated to kanjitalk755's macemu of
   2026-12-24 (`f86d477a`), which has BMMacintosh's fixes to the Mac II's 68k
