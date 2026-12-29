@@ -73,6 +73,25 @@ inline PictureLayout LayOutPicture(unsigned display_w, unsigned display_h,
   return l;
 }
 
+// Whether a picture without the smooth option is shown with sharp pixels
+// (nearest neighbour): yes, unless it is smaller on the display than the
+// view (a 1024x768 Mac on a 720p one). Sharp, that would leave out lines and
+// columns, and text couldn't be read.
+inline bool ShownSharp(unsigned view_w, unsigned view_h, unsigned w, unsigned h) {
+  return w >= view_w && h >= view_h;
+}
+
+// The view shown until the emulator chooses the Mac's screen in its buffer,
+// which holds the largest one (1600x1200 for the Mac II): the buffer's
+// corner, no larger than the display. All of it would have to be shrunk
+// further than the Pi 4 and 5's display hardware can (to 2/3) on a 720p
+// display, and the direct display driver was given up for good.
+inline void FirstView(unsigned buffer_w, unsigned buffer_h, unsigned display_w,
+                      unsigned display_h, unsigned *w, unsigned *h) {
+  *w = display_w != 0 && buffer_w > display_w ? display_w : buffer_w;
+  *h = display_h != 0 && buffer_h > display_h ? display_h : buffer_h;
+}
+
 // The size the CRT shader draws a VIEW_H line view at, for a picture shown
 // DEST_W x DEST_H, drawing no more than MAX_H lines: the size shown, or a
 // whole fraction of it the display enlarges sharply (*SHARP). But the

@@ -15,6 +15,7 @@
 
 #include "../../src/av/layout.h"
 
+#include <array>
 #include <math.h>
 #include <stdio.h>
 
@@ -126,6 +127,37 @@ int main(void) {
     Check(true, "every screen on every display",
           "on the display, centred, its shape kept");
   }
+
+  // The view before the Mac's screen is known: the display hardware must be
+  // able to show it (it shrinks to 2/3 at most), sharp or not, or the direct
+  // display driver is given up (the Mac II's 1600x1200 buffer at 720p).
+  before = g_failed;
+  for (auto &d : displays) {
+    for (auto &b : {std::array<unsigned, 2>{1600, 1200}, {1024, 768}}) {
+      unsigned w, h;
+      FirstView(b[0], b[1], d[0], d[1], &w, &h);
+      for (bool sharp : {true, false}) {
+        PictureLayout l = LayOutPicture(d[0], d[1], w, h, (double)w / h, 1.0, sharp);
+        if (w == 0 || h == 0 || w > b[0] || h > b[1] || 3 * l.w < 2 * w || 3 * l.h < 2 * h) {
+          char name[96], what[96];
+          snprintf(name, sizeof name, "first view of %ux%u on %ux%u", b[0], b[1], d[0], d[1]);
+          snprintf(what, sizeof what, "%ux%u shown %ux%u", w, h, l.w, l.h);
+          Check(false, name, what);
+        }
+      }
+    }
+  }
+  if (g_failed == before) {
+    Check(true, "the first view on every display", "within the display hardware's 2/3");
+  }
+
+  // Sharp pixels, but not where lines or columns would be left out.
+  Check(ShownSharp(832, 624, 832, 624), "832x624 at 720p", "sharp");
+  Check(ShownSharp(1024, 768, 1024, 768), "1024x768 at 1080p", "sharp");
+  Check(ShownSharp(640, 480, 1280, 960), "640x480 at 1080p", "sharp");
+  Check(!ShownSharp(1024, 768, 960, 720), "1024x768 at 720p", "shrunk smoothly");
+  Check(!ShownSharp(1280, 1024, 900, 720), "1280x1024 at 720p", "shrunk smoothly");
+  Check(!ShownSharp(1600, 1200, 1440, 1080), "1600x1200 at 1080p", "shrunk smoothly");
 
   // The CRT shader's size (issue #2: an 800x600 Mac on a 1920x1200
   // display, drawn at 600 lines, lost its scanlines).

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2 – 2026-12-29
+
+Tested on a Pi 4 B at 720p and 1080p, the Mac II and the Mac Plus.
+
+- Pi 4 and 5 at 720p (the Pi 4's default): the Mac II and the Power Mac use
+  BMMacintosh's display driver again, at the Mac's exact 60.15 Hz. Since
+  0.1.2 they fell back to the firmware's framebuffer when they started, as
+  their first, empty picture was too large to shrink to 720 lines
+- Pi 4 and 5: a Mac screen larger than the display (1024x768 and up at
+  720p, 1600x1200 at 1080p) is shrunk smoothly, not by leaving out lines and
+  columns, which made its text unreadable
+
 ## 0.4.1 – 2026-12-24
 
 Tested on a Pi 5 with all three Macs.

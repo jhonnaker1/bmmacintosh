@@ -252,7 +252,12 @@ int Pi4Video::Allocate(int width, int height, uint16_t **pixels, int *pitch) {
   m_nSourceHeight = height;
   *pixels = m_pSource;
   *pitch = width * (int)sizeof *m_pSource;
-  SetView(0, 0, width, height, (double)width / height, 1.0);
+  // Nothing is drawn yet: a view the display can show, until the emulator
+  // sets the Mac's (src/av/layout.h).
+  unsigned view_w, view_h;
+  FirstView((unsigned)width, (unsigned)height, m_pKms != 0 ? m_pKms->Width() : m_nWidth,
+            m_pKms != 0 ? m_pKms->Height() : m_nHeight, &view_w, &view_h);
+  SetView(0, 0, (int)view_w, (int)view_h, (double)view_w / view_h, 1.0);
   return 0;
 }
 
@@ -643,7 +648,8 @@ void Pi4Video::Blank(void) {
 
 // As SetView() does for the framebuffer, on the mode's size: sharp in whole
 // multiples of the view's height, smooth and CRT filling the height (times
-// SCALE). Sharp and smooth hand the HVS the view as it is; the CRT shader
+// SCALE). A view larger than the display is shrunk smoothly even so.
+// Sharp and smooth hand the HVS the view as it is; the CRT shader
 // draws at the size shown, or a whole fraction of it no more than 1080
 // lines (720 curved and smooth), which the HVS enlarges sharply, or at
 // 1080 lines enlarged smoothly where the fraction would have too few lines
@@ -674,7 +680,7 @@ void Pi4Video::SetViewKms(int x, int y, int w, int h, double aspect,
   unsigned dest_y = (height - dest_h) / 2;
 
   unsigned src_w = (unsigned)w, src_h = (unsigned)h;
-  bool nearest = !m_bSmooth;
+  bool nearest = !m_bSmooth && ShownSharp(src_w, src_h, dest_w, dest_h);
   if (m_bCrt) {
     // The ARM can't draw curved and smooth at more than 720 lines; the GPU
     // can.
