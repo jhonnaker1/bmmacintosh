@@ -15,6 +15,10 @@
 // A log file bigger than this is started again at boot.
 #define LOG_FILE_MAX (1024 * 1024)
 
+// This long after boot, every line goes to the card at once: a machine that
+// stops while the Mac starts leaves its log.
+#define LOG_SYNC_ALL_SECONDS 30
+
 CLogDevice::CLogDevice(CDevice *pSerial)
     : m_pSerial(pSerial), m_Destination(HOST_LOG_UART), m_pFile(0),
       m_QueueRead(0), m_QueueWrite(0), m_QueueLength(0), m_Dropped(0),
@@ -115,7 +119,8 @@ void CLogDevice::Drain(void) {
   // Push it to the card every few seconds: the Pi can be switched off at
   // any time.
   m_bUnsynced = true;
-  if (ok && CTimer::GetClockTicks() - m_LastSync >= 3 * CLOCKHZ) {
+  if (ok && (CTimer::GetClockTicks() - m_LastSync >= 3 * CLOCKHZ ||
+             CTimer::Get()->GetUptime() < LOG_SYNC_ALL_SECONDS)) {
     ok = sd_sync(m_pFile) == SD_OK;
     m_bUnsynced = !ok;
     m_LastSync = CTimer::GetClockTicks();

@@ -843,6 +843,10 @@ void host_log(const char *message)
 	fprintf(stderr, "[log] %s\n", message);
 }
 
+void host_log_flush(void)
+{
+}
+
 static int log_destination = HOST_LOG_OFF;
 
 int host_log_destination(void)

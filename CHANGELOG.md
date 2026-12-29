@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- With `enable_logging=file`, a crash or a freeze after start up leaves its
+  report in `bmmac.log`: it was only saved if the Pi crashed before the
+  emulator started. The log is also written to the card at once for the
+  first 30 seconds, and says when it sets the display's rate and starts the
+  Mac
+
 ## 0.4.2 – 2026-12-29
 
 Tested on a Pi 4 B at 720p and 1080p, the Mac II and the Mac Plus.

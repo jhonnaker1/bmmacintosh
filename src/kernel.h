@@ -95,6 +95,8 @@ public:
   int VideoInit(int width, int height, uint16_t **pixels, int *pitch);
   void DisplaySize(int *width, int *height);
   bool DisplayMatchRate(double fps);
+  // Writes the log so far to the card, if it goes there. Core 1 only.
+  void FlushLog(void);
   bool DisplayResolutionChoice(void);
   void VideoSetView(int x, int y, int w, int h, double aspect);
   void VideoPresent(int wait_vsync);
@@ -121,7 +123,7 @@ public:
   bool SetLogDestination(int destination);
   int GetLogDestination(void) const { return mLog.GetDestination(); }
   // Core 1: writes queued log text to the log file.
-  void DrainLog(void) { mLog.Drain(); }
+  void DrainLog(void);
 
   static CKernel *Get(void) { return s_pThis; }
 

@@ -64,6 +64,13 @@ CKernel *CKernel::s_pThis = 0;
 static volatile unsigned s_Core1Beat = 0;
 static const char *volatile s_Core1Stage = "starting";
 
+#ifdef ARM_ALLOW_MULTI_CORE
+// A crash once the emulator runs, until its report is on the card
+// (CKernel::PanicHandler()).
+enum { PanicNone, PanicOnCore1, PanicElsewhere, PanicSaved };
+static unsigned s_PanicState = PanicNone;
+#endif
+
 static inline void Core1Beat(const char *stage) {
   s_Core1Stage = stage;
   s_Core1Beat = s_Core1Beat + 1;
@@ -89,6 +96,7 @@ void CEmulatorCore::Run(unsigned nCore) {
     while (!m_bLaunch) {
       DataMemBarrier();
     }
+    Core1Beat("starting the display");
     bmmac_main();
   }
 #if RASPPI >= 4
@@ -355,6 +363,15 @@ TShutdownMode CKernel::Run(void) {
   bool stalled = false;
   for (;;) {
     UpdateUSBPlugAndPlay();
+
+    // Core 1 has crashed: its log, with the crash report, goes to the card
+    // from here (unless it crashed writing it).
+    if (__atomic_load_n(&s_PanicState, __ATOMIC_ACQUIRE) == PanicOnCore1) {
+      if (strcmp((const char *)s_Core1Stage, "writing the log file") != 0) {
+        mLog.Flush();
+      }
+      __atomic_store_n(&s_PanicState, PanicSaved, __ATOMIC_RELEASE);
+    }
 
     unsigned beat = s_Core1Beat;
     unsigned now = CTimer::GetClockTicks();
@@ -866,7 +883,7 @@ void CKernel::VideoPresentLines(int wait_vsync, int first, int last) {
   Core1Beat("running Circle tasks");
   CScheduler::Get()->Yield();
   Core1Beat("writing the log file");
-  mLog.Drain();
+  DrainLog();
   Core1Beat("showing a frame (framebuffer)");
   mVideo.Present(wait_vsync != 0, first, last);
   Core1Beat("emulating");
@@ -970,7 +987,7 @@ void CKernel::VideoPresent(int wait_vsync) {
   Core1Beat("running Circle tasks");
   CScheduler::Get()->Yield();
   Core1Beat("writing the log file");
-  mLog.Drain();
+  DrainLog();
   Core1Beat("showing a frame (dispmanx)");
   mFrameBuffer.FrameReady(wait_vsync ? 1 : 0);
   FrameBufferLayer::SwapResources(wait_vsync != 0, &mFrameBuffer, nullptr);
@@ -1070,9 +1087,54 @@ void CKernel::PowerOff(void) {
 #endif
 }
 
-// A crash during start up: the log so far, with the crash report, goes to
-// the card before the Pi halts.
-void CKernel::PanicHandler(void) { FlushStartupLog(); }
+// A crash: the log so far, with the crash report, goes to the card before
+// the Pi halts. During start up it is written here. Once the emulator runs,
+// another core writes it (core 0 for core 1, core 1 for the others), as the
+// core that crashed may hold the file system's lock; the wait for that is
+// limited.
+void CKernel::PanicHandler(void) {
+  CKernel *kernel = CKernel::Get();
+  if (kernel == 0) {
+    return;
+  }
+  if (kernel->mStarting) {
+    FlushStartupLog();
+    return;
+  }
+#ifdef ARM_ALLOW_MULTI_CORE
+  if (kernel->mLog.GetDestination() != HOST_LOG_FILE) {
+    return;
+  }
+  unsigned expected = PanicNone;
+  unsigned wanted = CMultiCoreSupport::ThisCore() == 1 ? PanicOnCore1 : PanicElsewhere;
+  if (!__atomic_compare_exchange_n(&s_PanicState, &expected, wanted, false,
+                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    return;  // a second crash
+  }
+  unsigned start = CTimer::GetClockTicks();
+  while (__atomic_load_n(&s_PanicState, __ATOMIC_ACQUIRE) != PanicSaved &&
+         CTimer::GetClockTicks() - start < 2 * CLOCKHZ) {
+  }
+#endif
+}
+
+// Core 1, every frame: writes the log, all of it if another core crashed.
+void CKernel::DrainLog(void) {
+#ifdef ARM_ALLOW_MULTI_CORE
+  if (__atomic_load_n(&s_PanicState, __ATOMIC_ACQUIRE) == PanicElsewhere) {
+    mLog.Flush();
+    __atomic_store_n(&s_PanicState, PanicSaved, __ATOMIC_RELEASE);
+    return;
+  }
+#endif
+  mLog.Drain();
+}
+
+void CKernel::FlushLog(void) {
+  Core1Beat("writing the log file");
+  mLog.Flush();
+  Core1Beat("emulating");
+}
 
 void FlushStartupLog(void) {
   CKernel *kernel = CKernel::Get();
@@ -1275,6 +1337,8 @@ int host_network_address(char *address, unsigned size) {
 void host_log(const char *message) {
   CLogger::Get()->Write(FromKernel, LogNotice, "%s", message);
 }
+
+void host_log_flush(void) { CKernel::Get()->FlushLog(); }
 
 int host_log_destination(void) { return CKernel::Get()->GetLogDestination(); }
 

@@ -948,11 +948,18 @@ void bmmac_main(void)
 	fb_pitch_px = pitch / 2;
 	clear_framebuffer();
 	apply_view();
+	/* The log is on the card before each step, in case one of them stops
+	   the machine. */
+	printf("BMMacintosh: setting the display's rate\n");
+	host_log_flush();
 	host_display_match_rate(emu_frame_rate());
+	host_log_flush();
 	measure_refresh_rate();
 	update_sync_mode();
 	bmmac_sound_rate();
 	bmmac_rom_scan();
+	printf("BMMacintosh: starting the Mac\n");
+	host_log_flush();
 	last_second = host_time();
 	emu_main();
 }

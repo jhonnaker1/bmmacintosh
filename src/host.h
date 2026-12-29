@@ -193,6 +193,9 @@ int host_display_match_rate(double fps);
 int host_display_resolution_choice(void);
 /* Writes a line of text to the log. */
 void host_log(const char *message);
+/* Writes the log so far to the SD card now, if it goes there, so it is
+   complete should the next step stop the machine. */
+void host_log_flush(void);
 
 /* Where the log goes (enable_logging=off|uart|file). */
 #define HOST_LOG_OFF  0
