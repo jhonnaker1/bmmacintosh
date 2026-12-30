@@ -385,6 +385,12 @@ extension: hold Shift while it starts.
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
 display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
 
+**Black screen on a Pi 4 or 400, but the display finds a signal**: add
+`video_driver=hvs` to the line in `cmdline.txt`. The display then keeps its
+own 60 Hz instead of being switched to the Mac's 60.15 Hz, which some
+displays may not show. The Mac runs about 0.25% slower. If that doesn't
+help, try `video_driver=firmware`.
+
 **No sound over HDMI**: try `hdmi_drive=2` in `config.txt`, or
 `audio_out=hdmi` in `cmdline.txt`.
 
